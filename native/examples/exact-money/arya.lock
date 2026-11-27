@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "dependencies": {
+    "report": {
+      "spec": {
+        "path": "lib",
+        "entry": "main.arya"
+      },
+      "digest": "dae24932038b74702743ca072d465569ea06d7bd",
+      "dependencies": {}
+    }
+  }
+}

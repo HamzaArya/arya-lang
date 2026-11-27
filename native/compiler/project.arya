@@ -102,7 +102,7 @@ fn templateFiles(template) {
     main = "use std \"process\" as process\n" + main
   }
   let files = {"main.arya": main, ".gitignore": ".arya/\n.env\n.DS_Store\n", "main.test.arya": "use std \"testing\" as testing\nuse std \"decimal\" as decimal\ntesting.test(\"decimal totals preserve cents\", fn() { testing.equal(decimal.multiply(\"19.95\", \"3\"), \"59.85\") })\n"}
-  files["arya.json"] = runtime.jsonStringify({name: "arya-app", entry: "main.arya", target: "native", template: template}, null, 2) + "\n"
+  files["arya.json"] = runtime.jsonStringify({name: "arya-app", entry: "main.arya", target: "native", template: template, dependencies: {}}, null, 2) + "\n"
   files["Makefile"] = "ARYA ?= arya\n.PHONY: run build check test fmt\nrun:\n\t$(ARYA) run main.arya\nbuild:\n\t$(ARYA) build main.arya -o .arya/app --release --force\ncheck:\n\t$(ARYA) check main.arya\ntest:\n\t$(ARYA) test main.test.arya\nfmt:\n\t$(ARYA) fmt main.arya\n"
   files["README.md"] = "# Arya application\n\nRun `arya run main.arya`, build with `make build`, and run tests with `make test`.\nA C11 toolchain and the native Arya SDK are required to build; the compiled app runs directly.\n\n" + "This project uses the `" + template + "` template. Monetary inputs are decimal strings; calculations use `std decimal`.\n"
   if template == "native-gui" { files["README.md"] += "\nThis app uses direct native OS controls through `std gui`: AppKit on macOS, GTK 3 on Linux, and Win32 on Windows/Cygwin. From source build `make native-gui`. No browser, webview, HTTP server or external application host is used. See the SDK docs/native-gui.md for platform qualification and limits.\n" }

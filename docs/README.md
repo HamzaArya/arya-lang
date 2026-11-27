@@ -8,6 +8,8 @@ These guides describe the standalone native compiler, runtime and libraries. Sta
 | --- | --- |
 | Install on another computer or upgrade an SDK | [Installation and platforms](installing.md) |
 | Create, run, check and build a first application | [Getting started](getting-started.md) |
+| Build an exact-money CLI from CSV | [Exact-money tutorial](exact-money-tutorial.md) |
+| Share reproducible project dependencies | [Project dependencies](project-dependencies.md) |
 | Learn the language and its supported syntax | [Language reference](arya-language.md) |
 | Review the latest syntax changes and their verification | [Syntax update](native-syntax.md) |
 | Find commands and build options | [CLI reference](cli.md) |

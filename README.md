@@ -2,9 +2,11 @@
 
 Arya is a native programming language with a self-hosted compiler, exact-decimal libraries and application tooling. Source compiles through C11 into executables. The compiler, formatter, checker, language server, test runner and project creator run without Node.js.
 
-The current native version is **2.0.0 stable**, qualified for macOS ARM64, Linux x64 and Windows x64 with Cygwin. It adds direct native GUI widgets, binary filesystem operations, atomic file replacement and the reviewed compiler, runtime and editor improvements. Published platform support follows the [release qualification record](native/qualification/2.0.0.json).
+The latest published native version is **2.0.0 stable**, qualified for macOS ARM64, Linux x64 and Windows x64 with Cygwin. It adds direct native GUI widgets, binary filesystem operations, atomic file replacement and the reviewed compiler, runtime and editor improvements. Published platform support follows the [release qualification record](native/qualification/2.0.0.json).
 
 [Download Arya 2.0.0](https://hamzaarya.com/downloads/arya/) for SDK installers, VSIX packages and native applications. The [stable GitHub release](https://github.com/HamzaArya/arya-lang/releases/tag/v2.0.0) contains the versioned files and checksums; [delivery verification](docs/verification/2.0.0/final-delivery/README.md) records the public download checks.
+
+The development branch targets **2.1.0** with [locked project dependencies](docs/project-dependencies.md), generic functions, type aliases, and improved record inference. Try the [exact-money CSV tutorial](docs/exact-money-tutorial.md) with a source-built 2.1.0 SDK.
 
 ## Start a project
 

@@ -8,6 +8,8 @@ file|docs/arya-language.md|docs/arya-language.md
 file|docs/cli.md|docs/cli.md
 file|docs/compiler-api.md|docs/compiler-api.md
 file|docs/getting-started.md|docs/getting-started.md
+file|docs/exact-money-tutorial.md|docs/exact-money-tutorial.md
+file|docs/project-dependencies.md|docs/project-dependencies.md
 file|docs/installing.md|docs/installing.md
 file|docs/native-advanced-calls.md|docs/native-advanced-calls.md
 file|docs/native-auth.md|docs/native-auth.md
@@ -83,4 +85,13 @@ file|docs/native-gui.md|docs/native-gui.md
 file|docs/native-gui-report.md|docs/native-gui-report.md
 file|native/examples/native-task-desk.arya|examples/native-task-desk.arya
 file|docs/native-release-2.0.0.md|docs/native-release-2.0.0.md
+file|docs/native-api-repairs.md|docs/native-api-repairs.md
 tree|docs/verification/2.0.0|docs/verification/2.0.0
+file|native/examples/exact-money/arya.json|examples/exact-money/arya.json
+file|native/examples/exact-money/arya.lock|examples/exact-money/arya.lock
+file|native/examples/exact-money/main.arya|examples/exact-money/main.arya
+file|native/examples/exact-money/journal.csv|examples/exact-money/journal.csv
+file|native/examples/exact-money/lib/main.arya|examples/exact-money/lib/main.arya
+file|developer-projects/reports/language-api-storage-20261113.json|developer-projects/reports/language-api-storage-20261113.json
+file|native-desktop-projects/reports/language-api-storage-20261113.json|native-desktop-projects/reports/language-api-storage-20261113.json
+file|native-desktop-projects/reports/release-2.0.0-bundles.json|native-desktop-projects/reports/release-2.0.0-bundles.json

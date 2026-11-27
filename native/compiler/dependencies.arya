@@ -1,0 +1,220 @@
+# Resolve native source packages. Network access is confined to explicit sync.
+use std "fs" as fs
+use std "path" as path
+use std "process" as process
+use std "runtime" as runtime
+use arya "./project.arya" as project
+
+const manifest = "arya.json"
+const lockfile = "arya.lock"
+
+export fn within(root, file) { return root == "/" or file == root or file.startsWith(root + "/") }
+
+export fn rootFor(directory) {
+  let root = directory
+  while true {
+    if fs.isFile(path.join(root, manifest)) { return root }
+    let parent = path.dirname(root)
+    if parent == root { return null }
+    root = parent
+  }
+}
+
+fn configuration(root, snapshot) {
+  let filename = path.join(root, manifest)
+  let text = undefined
+  if snapshot != undefined { text = snapshot[filename] }
+  else if fs.isFile(filename) { text = fs.readTextSync(filename) }
+  if text == undefined { return {} }
+  let value = runtime.jsonParse(text)
+  if not runtime.isRecord(value) { throw "Expected an object in " + filename }
+  let deps = value.dependencies ?? {}
+  if not runtime.isRecord(deps) { throw "Expected a dependencies object in " + filename }
+  return deps
+}
+
+fn validCharacters(value, characters) {
+  if runtime.kind(value) != "string" or value == "" { return false }
+  for character in value { if not characters.includes(character) { return false } }
+  return true
+}
+
+fn validHash(value) { return runtime.kind(value) == "string" and [40, 64].includes(len(value)) and validCharacters(value, "0123456789abcdef") }
+
+fn relativeFile(value) {
+  if runtime.kind(value) != "string" or value == "" or value.startsWith("/") or value.includes("\\") or value.includes(":") { return false }
+  for part in value.split("/") { if ["", ".", "..", ".git", ".arya"].includes(part) { return false } }
+  return true
+}
+
+fn specFor(name, item) {
+  if not validCharacters(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") or not runtime.isRecord(item) { throw "Invalid dependency: " + name }
+  for key in runtime.keys(item) { if not ["path", "git", "ref", "entry"].includes(key) { throw "Unknown dependency option " + key + " for " + name } }
+  let entry = item.entry ?? "main.arya"
+  if not relativeFile(entry) or not entry.endsWith(".arya") { throw "Invalid dependency entry: " + name }
+  if item.path != undefined and item.git == undefined and item.ref == undefined {
+    let location = item.path
+    if runtime.kind(location) != "string" or location == "" or location.startsWith("/") or location.includes("\\") or location.includes(":") { throw "Use a relative path for dependency " + name }
+    return {path: location, entry: entry}
+  }
+  if item.path != undefined or runtime.kind(item.git) != "string" or not (item.git.startsWith("https://") or item.git.startsWith("ssh://") or item.git.startsWith("file:///")) { throw "Use a local path or an HTTPS, SSH or file Git URL for " + name }
+  let ref = item.ref ?? "HEAD"
+  if not validCharacters(ref, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./-") or ref.startsWith("-") { throw "Invalid Git ref for " + name }
+  return {git: item.git, ref: ref, entry: entry}
+}
+
+fn git(values) {
+  let command = ["git", "-c", "core.hooksPath=/dev/null", "-c", "protocol.ext.allow=never"]
+  for argument in values { command.push(argument) }
+  if process.run(command) != 0 { throw "Git dependency operation failed." }
+}
+
+fn withTemporary(template, body) {
+  let directory = fs.tempDirectory(template)
+  let result = undefined
+  try { result = body(directory) }
+  catch error { project.removeStage(directory); throw error }
+  project.removeStage(directory)
+  return result
+}
+
+fn gitCheckout(spec, commit, cache, workspace) {
+  if commit != undefined and fs.infoSync(path.join(cache, commit)) != null { return commit }
+  fs.makeDirectory(cache)
+  return withTemporary(path.join(cache, ".install-XXXXXX"), fn(stage) {
+    let repository = path.join(stage, "repo")
+    git(["init", "--quiet", repository])
+    git(["-C", repository, "fetch", "--quiet", "--no-tags", "--depth=1", "--", spec.git, commit ?? spec.ref])
+    let object = fs.readTextSync(path.join(repository, ".git", "FETCH_HEAD")).split("\t")[0]
+    if not validHash(object) { throw "Git returned an invalid object ID." }
+    git(["-C", repository, "-c", "core.autocrlf=false", "checkout", "--quiet", "--detach", object])
+    let fetched = fs.readTextSync(path.join(repository, ".git", "HEAD")).trim()
+    if not validHash(fetched) or commit != undefined and fetched != commit { throw "Git did not fetch the locked commit." }
+    project.removeStage(path.join(repository, ".git"))
+    let destination = path.join(cache, fetched)
+    if fs.infoSync(destination) == null {
+      try { fs.publishDirectory(repository, destination); return fetched }
+      catch failure { if fs.infoSync(destination) == null { throw failure } }
+    }
+    if path.realPath(destination) != destination or fingerprint(repository, workspace).digest != fingerprint(destination, workspace).digest { throw "Existing Git dependency cache differs from commit " + fetched + "." }
+    return fetched
+  })
+}
+
+# Hash the exact source text seen by the compiler and the nested manifest.
+# Feed Git one canonical byte stream with only positional shell values.
+fn fingerprint(root, workspace) {
+  let files = []; let sources = {}; let units = 0; let visits = 0
+  fn collect(directory, prefix, depth) {
+    if depth > 48 { throw "Dependency directory exceeds 48 levels." }
+    for name in fs.listSync(directory).sort() {
+      if [".git", ".arya"].includes(name) { continue }
+      visits += 1
+      if visits > 32000 { throw "Dependency directory exceeds 32000 entries." }
+      let file = path.join(directory, name)
+      let relative = prefix + name
+      let info = fs.infoSync(file)
+      if info.type == "symlink" { continue }
+      if info.type == "directory" { collect(file, relative + "/", depth + 1); continue }
+      if not name.endsWith(".arya") and relative != manifest { continue }
+      if info.type != "file" { throw "Dependency inputs must be regular files: " + file }
+      let source = fs.readTextSync(file)
+      units += len(source)
+      if len(files) >= 1024 or units > 16777216 { throw "Dependency source exceeds compiler limits." }
+      files.push([relative, source]); sources[file] = source
+    }
+  }
+  collect(root, "", 0)
+  let input = path.join(workspace, "source")
+  let output = path.join(workspace, "digest")
+  fs.writeTextSync(input, runtime.jsonStringify(files))
+  if process.run(["sh", "-c", 'GIT_DEFAULT_HASH=sha1 git -C "$3" hash-object --no-filters -- "$1" > "$2"', "arya", input, output, workspace]) != 0 { throw "Git is required to verify dependency sources." }
+  let hash = fs.readTextSync(output).trim()
+  if not validHash(hash) { throw "Invalid dependency fingerprint." }
+  return {digest: hash, sources: sources, units: units}
+}
+
+fn readLock(root) {
+  let file = path.join(root, lockfile)
+  if not fs.isFile(file) { return null }
+  let value = runtime.jsonParse(fs.readTextSync(file))
+  if not runtime.isRecord(value) or value.format != 1 or not runtime.isRecord(value.dependencies) { throw "Invalid Arya lockfile: " + file }
+  return value.dependencies
+}
+
+fn walk(root, saved, options, active, count, snapshot, gitRoot) {
+  if len(active) > 32 { throw "Dependency graph exceeds 32 levels." }
+  if active.includes(root) { throw "Dependency cycle: " + root }
+  let projectDeps = configuration(root, snapshot)
+  let names = runtime.keys(projectDeps).sort()
+  if not options.update and saved != null and len(runtime.keys(saved)) != len(names) { throw "Dependency manifest changed. Run arya deps update." }
+  let resolved = {}; let locked = {}
+  active.push(root)
+  for name in names {
+    count.value += 1
+    if count.value > 256 { throw "Dependency graph exceeds 256 entries." }
+    let spec = specFor(name, projectDeps[name])
+    let previous = null
+    if saved != null and not options.update {
+      previous = saved[name]
+      if not runtime.isRecord(previous) or not runtime.deepEqual(previous.spec, spec) or not validHash(previous.digest) or not runtime.isRecord(previous.dependencies) { throw "Dependency manifest changed. Run arya deps update." }
+    }
+    let commit = undefined
+    let location = null
+    if spec.path != undefined { location = path.resolve(root, spec.path) }
+    else {
+      if previous != null { commit = previous.commit; if not validHash(commit) { throw "Invalid locked commit for " + name } }
+      if options.install { commit = gitCheckout(spec, commit, options.cache, options.workspace) }
+      location = path.join(options.cache, commit)
+      if fs.infoSync(location) == null { throw "Dependency " + name + " is missing. Run arya deps sync." }
+    }
+    let real = path.realPath(location)
+    if fs.infoSync(real).type != "directory" or spec.git != undefined and real != location { throw "Invalid dependency directory: " + location }
+    if not options.install and previous == null { throw "Run arya deps sync to create arya.lock." }
+    let boundary = gitRoot
+    if spec.git != undefined { boundary = real }
+    if boundary != undefined and not within(boundary, real) { throw "Local dependency escapes its Git checkout: " + name }
+    let captured = fingerprint(real, options.workspace)
+    count.units += captured.units
+    if count.units > 16777216 { throw "Dependency graph exceeds 16 MiB of source." }
+    if previous != null and captured.digest != previous.digest { throw "Dependency sources changed: " + name + ". Update local dependencies with arya deps update, or restore the locked Git checkout." }
+    let entry = path.join(real, spec.entry)
+    if captured.sources[entry] == undefined or not fs.isFile(entry) or path.realPath(entry) != entry { throw "Dependency entry must be a regular source file: " + entry }
+    let children = walk(real, previous?.dependencies ?? null, options, active, count, captured.sources, boundary)
+    let lockedInput = {spec: spec, digest: captured.digest, dependencies: children.locked}
+    if commit != undefined { lockedInput.commit = commit }
+    locked[name] = lockedInput
+    resolved[name] = {root: real, entry: entry, sources: captured.sources, dependencies: children.resolved}
+  }
+  active.pop()
+  return {resolved: resolved, locked: locked}
+}
+
+fn resolve(root, install, update) {
+  let saved = readLock(root)
+  if not install and len(runtime.keys(configuration(root))) == 0 and saved == null { return {resolved: {}, locked: undefined} }
+  if not install and saved == null { throw "Run arya deps sync to create arya.lock." }
+  return withTemporary(path.resolve(process.env("TMPDIR") or "/tmp", "arya-deps-XXXXXX"), fn(temporary) {
+    let cache = path.join(root, ".arya", "deps")
+    if fs.infoSync(cache) != null and path.realPath(cache) != cache { throw "Dependency cache must stay inside the project." }
+    let cacheParent = path.dirname(cache)
+    if fs.infoSync(cacheParent) != null and path.realPath(cacheParent) != cacheParent { throw "Dependency cache must stay inside the project." }
+    let graph = walk(root, saved, {cache: cache, workspace: temporary, install: install, update: update}, [], {value: 0, units: 0})
+    if install { fs.writeTextAtomicSync(path.join(root, lockfile), runtime.jsonStringify({format: 1, dependencies: graph.locked}, null, 2) + "\n") }
+    return graph
+  })
+}
+
+export fn scope(root) {
+  let graph = resolve(root, false, false)
+  return {root: root, dependencies: graph.resolved, locked: graph.locked}
+}
+
+export fn run(values) {
+  let action = values[1]
+  if not ["sync", "update"].includes(action) or len(values) > 3 { throw "Use arya deps sync|update [project-directory]." }
+  let root = rootFor(path.realPath(values[2] ?? process.cwd()))
+  if root == null { throw "No arya.json found." }
+  resolve(root, true, action == "update")
+  print("Dependencies ready: " + path.join(root, lockfile))
+}

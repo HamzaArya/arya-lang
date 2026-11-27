@@ -131,6 +131,17 @@ export fn check(ast, hooks) {
       else { expanded.push({node: argument, type: actual, spread: false}); guaranteed += 1 }
     }
     if not signature.loose and (guaranteed < types.required(signature) or not spreading and signature.rest == undefined and guaranteed > len(signature.parameters)) { error(token, "Typed call has an incompatible argument count; spread arrays do not guarantee required values.") }
+    if signature.generic != undefined {
+      if spreading { error(token, "A generic call needs statically positioned arguments.") }
+      let bindings = {}; let position = 0
+      for argument in expanded {
+        let parameter = types.parameter(signature, position)
+        if parameter != undefined { types.inferVariables(parameter, argument.type, bindings, signature.generic) }
+        position += 1
+      }
+      for id in signature.generic { if bindings[id] == undefined { bindings[id] = "unknown" } }
+      signature = types.substitute(signature, bindings)
+    }
     index = 0; let uncertain = false
     for argument in expanded {
       if argument.spread { uncertain = true }
@@ -226,7 +237,7 @@ export fn check(ast, hooks) {
           if field.computed != undefined {
             let keyType = expression(field.computed)
             if not types.assignable(keyType, "string") { error(field.token, "Computed record keys must be strings, received " + types.text(keyType) + ".") }
-            if field.computed.kind == "literal" and field.computed.token.kind == "string" { key = field.computed.value } else { value = "any" }
+            key = hooks.key(field.computed)
           }
           value = types.recordField(value, key, expression(field.value))
         }

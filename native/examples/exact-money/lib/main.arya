@@ -1,0 +1,15 @@
+use std "decimal" as decimal
+
+type Result<T, E> = {value: T, error?: E} | {value?: T, error: E}
+
+export fn amount(text: string): Result<string, string> {
+  try {
+    return {value: decimal.from(text)}
+  } catch error {
+    return {error: "Invalid decimal amount: " + text}
+  }
+}
+
+export fn add<T>(bucket: {value: T}, amount: T, combine: fn(T, T): T): T {
+  return combine(bucket.value, amount)
+}

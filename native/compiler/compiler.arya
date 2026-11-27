@@ -11,11 +11,12 @@ use arya "./tooling.arya" as tooling
 use arya "./lsp.arya" as lsp
 use arya "./scalar.arya" as scalar
 use arya "./project.arya" as project
+use arya "./dependencies.arya" as dependencies
 use arya "./build-cache.arya" as build_cache
 use arya "./checker.arya" as checker
 use arya "./editor.arya" as editor
 
-const VERSION = "2.0.0"
+const VERSION = "2.1.0"
 let scopeCounter = 0
 let functionCounter = 0
 let definitions = []
@@ -216,6 +217,27 @@ fn annotation(p) {
   typeCheckEnabled = true
   return typeExpression(p, 0)
 }
+fn typeParameters(p) {
+  let identifiers = []
+  if not match(p, "<") { return identifiers }
+  typeCheckEnabled = true
+  while true {
+    let token = name(p)
+    if len(identifiers) >= 16 or p.typeVariables[token.text] != undefined or p.aliases[token.text] != undefined or has(["Promise", "number", "string", "boolean", "undefined", "unknown", "any", "never"], token.text) { fail(token, "Invalid or shadowed type parameter.") }
+    let id = token.filename + ":" + str(token.start)
+    p.typeVariables[token.text] = {kind: "variable", id: id, name: token.text}
+    identifiers.push(id)
+    if not match(p, ",") { break }
+  }
+  expect(p, ">")
+  return identifiers
+}
+fn copyTypeVariables(p) {
+  let old = p.typeVariables
+  p.typeVariables = {}
+  for key in runtime.keys(old) { p.typeVariables[key] = old[key] }
+  return old
+}
 fn typeExpression(p, depth) {
   if depth > 30 { fail(current(p), "Type annotation is nested too deeply.") }
   let value = null
@@ -238,7 +260,20 @@ fn typeExpression(p, depth) {
     let token = take(p)
     if token.text == "Promise" { expect(p, "<"); value = types.promise(typeExpression(p, depth + 1)); expect(p, ">") }
     else if has(["number", "string", "boolean", "null", "undefined", "void", "unknown", "any", "never"], token.text) { value = token.text }
-    else { fail(token, "Unsupported type; use primitives, records, arrays, fn(...): T or Promise<T>.") }
+    else if token.kind == "word" and p.typeVariables[token.text] != undefined { value = p.typeVariables[token.text] }
+    else if token.kind == "word" and p.aliases[token.text] != undefined {
+      let alias = p.aliases[token.text]; let actualTypes = []
+      if match(p, "<") {
+        while true { actualTypes.push(typeExpression(p, depth + 1)); if not match(p, ",") { break } }
+        expect(p, ">")
+      }
+      if len(actualTypes) != len(alias.parameters) { fail(token, "Wrong number of type arguments for " + token.text + ".") }
+      let bindings = {}; let index = 0
+      for id in alias.parameters { bindings[id] = actualTypes[index]; index += 1 }
+      value = types.substitute(alias.value, bindings)
+      if not types.bounded(value) { fail(token, "Expanded type alias exceeds the type size limit.", "ARYA_TYPE") }
+    }
+    else { fail(token, "Unknown or unsupported type: " + token.text + ".") }
   }
   while match(p, "[") { expect(p, "]"); value = types.array(value) }
   if match(p, "|") { value = types.union([value, typeExpression(p, depth + 1)]) }
@@ -306,6 +341,7 @@ fn functionType(node) {
   if node.rest != null { parameters.push(node.rest.annotation ?? types.array("any")); optional.push(false) }
   let loose = node.returnType == null; for parameter in node.params { if parameter.annotation != null { loose = false } }; if node.rest != null and node.rest.annotation != null { loose = false }
   let signature = {kind: "function", parameters: parameters, optional: optional, result: "any", loose: loose}
+  if len(node.typeParameters) > 0 { signature.generic = node.typeParameters }
   if node.rest != null { signature.rest = parameters[len(parameters) - 1] }
   node.signature = signature
   let result = node.returnType
@@ -323,7 +359,7 @@ fn memberType(base, key, token) {
   if kind == "union" { let values = []; for item in base.values { values.push(memberType(item, key, token)) }; return types.union(values) }
   if key.kind == "literal" and (key.type == "string" or key.token.kind == "string") {
     let name = key.value
-    if kind == "record" { let field = base.fields[name]; if field == undefined { if typeCheckEnabled { fail(token, "Record has no field '" + name + "'.") }; return "any" }; if field.optional { return types.union([field.type, "undefined"]) }; return field.type }
+    if kind == "record" { let field = base.fields[name]; if field == undefined { if base.additional != undefined { return types.union([base.additional, "undefined"]) }; if typeCheckEnabled { fail(token, "Record has no field '" + name + "'.") }; return "any" }; if field.optional { return types.union([field.type, "undefined"]) }; return field.type }
     if (kind == "string" or kind == "array") and name == "length" { return "number" }
     if kind == "string" {
       if has(["charCodeAt", "codePointAt", "indexOf", "lastIndexOf", "localeCompare"], name) { return types.callable(["any", "any"], "number", 0) }
@@ -342,6 +378,7 @@ fn memberType(base, key, token) {
     if kind == "promise" { return types.callable(["any", "any"], types.promise("any"), 0) }
   }
   if kind == "array" { return types.union([base.value, "undefined"]) }
+  if kind == "record" and base.additional != undefined { return "unknown" }
   return "any"
 }
 fn inferred(node) {
@@ -352,6 +389,14 @@ fn inferred(node) {
   let result = inferValue(node)
   inferenceDepth -= 1
   return result
+}
+fn computedRecordKey(node) {
+  if node.kind == "name" and not nativeGlobal(node) {
+    let value = binding(node)
+    if value.kind == "const" and value.declarationValue != undefined { node = value.declarationValue }
+  }
+  if node.kind == "literal" and node.token.kind == "string" { return node.value }
+  return undefined
 }
 fn inferValue(node) {
   if node.kind == "view" { return "string" }
@@ -382,7 +427,7 @@ fn inferValue(node) {
       if item.spread { result = types.recordSpread(result, inferred(item.value)) }
       else {
         let key = item.key
-        if item.computed != undefined { if item.computed.kind == "literal" and item.computed.token.kind == "string" { key = item.computed.value } else { result = "any" } }
+        if item.computed != undefined { key = computedRecordKey(item.computed) }
         result = types.recordField(result, key, inferred(item.value))
       }
     }
@@ -435,6 +480,8 @@ fn checkAnnotation(type, value, token) {
 }
 fn functionValue(p, token, asynchronous) {
   if asynchronous == undefined { asynchronous = false }
+  let previousTypes = copyTypeVariables(p)
+  let generics = typeParameters(p)
   expect(p, "("); lines(p)
   let previousAsync = p.asyncAllowed
   p.asyncAllowed = false
@@ -480,7 +527,8 @@ fn functionValue(p, token, asynchronous) {
   p.functions -= 1; p.loops = loops; p.asyncAllowed = previousAsync
   s.start = token.start; s.end = body.scope.end ?? p.tokens[p.at - 1].end
   if resultType != null and not has(["void", "any", "unknown"], types.kind(resultType)) and not terminates(body) { fail(token, "Function may return undefined; return a value on every continuing path.", "ARYA_TYPE") }
-  let node = {kind: "function", async: asynchronous, token: token, params: params, defaults: defaults, rest: rest, returnType: resultType, parameterScope: s, concise: concise, body: body}
+  p.typeVariables = previousTypes
+  let node = {kind: "function", typeParameters: generics, async: asynchronous, token: token, params: params, defaults: defaults, rest: rest, returnType: resultType, parameterScope: s, concise: concise, body: body}
   s.functionNode = node
   return node
 }
@@ -649,6 +697,20 @@ fn statement(p) {
   let token = current(p)
   let exported = match(p, "export")
   if exported and (p.scope.parent != null or not has(["let", "const", "fn", "async"], current(p).text)) { fail(token, "Export a top-level declaration.") }
+  if is(p, "type") and p.tokens[p.at + 1].kind == "word" {
+    take(p)
+    let alias = name(p)
+    if p.scope.parent != null { fail(alias, "Type aliases must be top level.") }
+    if p.aliases[alias.text] != undefined or has(["Promise", "number", "string", "boolean", "undefined", "unknown", "any", "never"], alias.text) { fail(alias, "Duplicate or reserved type alias.") }
+    let previousTypes = copyTypeVariables(p)
+    let parameters = typeParameters(p)
+    expect(p, "="); lines(p)
+    let value = typeExpression(p, 0)
+    ending(p)
+    p.typeVariables = previousTypes
+    p.aliases[alias.text] = {parameters: parameters, value: value}
+    return {kind: "type-alias", token: token}
+  }
   if is(p, "let") or is(p, "const") {
     let kind = take(p).text
     let b = declare(p, name(p), kind); b.annotation = annotation(p); expect(p, "="); lines(p)
@@ -673,7 +735,7 @@ fn statement(p) {
     let module = take(p)
     if module.kind != "string" or module.text == "" { fail(module, "Expected a library path.") }
     if bridge.text == "std" and not has(["io", "fs", "math", "process", "path", "runtime", "decimal", "json", "list", "env", "datetime", "validate", "debug", "log", "async", "security", "auth", "_auth", "testing", "web", "_http", "mysql", "_mysql", "python", "_python", "ui", "_path", "desktop", "gui", "accounting", "_accounting", "money", "finance", "csv", "_csv"], module.text) { fail(module, "Unknown standard library.") }
-    if bridge.text == "arya" and ((module.text.slice(0, 2) != "./" and module.text.slice(0, 3) != "../") or module.text.slice(-5) != ".arya" or module.text.includes("\\")) { fail(module, "Use a relative path ending in .arya.") }
+    if bridge.text == "arya" and not module.text.startsWith("dep:") and ((module.text.slice(0, 2) != "./" and module.text.slice(0, 3) != "../") or module.text.slice(-5) != ".arya" or module.text.includes("\\")) { fail(module, "Use a relative path ending in .arya.") }
     expect(p, "as"); let b = declare(p, name(p), "import"); b.annotation = annotation(p); ending(p)
     let imported = {kind: "import", token: token, bridge: bridge.text, specifier: module.text, binding: b}
     b.imported = imported
@@ -749,7 +811,7 @@ fn parse(source, filename) { return parseMode(source, filename, false) }
 fn parseMode(source, filename, recover) {
   if len(source) > 4194304 { throw "Source exceeds 4 MiB." }
   currentFile = filename
-  let p = {tokens: tokenize(source), at: 0, scope: scope(null), loops: 0, functions: 0, asyncAllowed: true, depth: 0}
+  let p = {tokens: tokenize(source), at: 0, scope: scope(null), loops: 0, functions: 0, asyncAllowed: true, depth: 0, typeVariables: {}, aliases: {}}
   for token in p.tokens { token.filename = filename }
   let fake = {text: "", line: 0, column: 0, start: 0}
   for builtin in ["print", "len", "str", "number", "range", "args"] {
@@ -773,24 +835,30 @@ fn parseMode(source, filename, recover) {
         at += 1
         if at >= p.at and braces <= 0 and (token.kind == "newline" or token.text == ";") { break }
       }
-      p.at = at; p.scope = result.scope; p.loops = 0; p.functions = 0; p.asyncAllowed = true; p.depth = 0; separators(p)
+      p.at = at; p.scope = result.scope; p.typeVariables = {}; p.loops = 0; p.functions = 0; p.asyncAllowed = true; p.depth = 0; separators(p)
     }
   }
   return result
 }
 let loaded = []
 let sourceBytes = 0
-fn load(filename, active) {
+fn load(filename, active, packageScope) {
   if sourceOverlay[filename] == undefined { filename = path.realPath(filename) }
   let inProject = projectRoot == "/" or filename == projectRoot or filename.slice(0, len(projectRoot) + 1) == projectRoot + "/"
   if len(projectBoundaries) > 0 { inProject = false; for boundary in projectBoundaries { if filename == boundary or filename.startsWith(boundary + "/") or boundary == "/" { inProject = true } } }
   let inStandard = standardDirectory != "" and filename.slice(0, len(standardDirectory) + 1) == standardDirectory + "/"
+  if packageScope != undefined and not inStandard { inProject = dependencies.within(packageScope.root, filename) }
   if not inProject and not inStandard { throw "Module escapes the project root: " + filename }
   if active.includes(filename) { throw "Arya module cycle: " + filename }
   for unit in loaded { if unit.filename == filename { return unit } }
   if len(loaded) >= 1024 { throw "Project exceeds 1024 modules." }
   if sourceOverlay[filename] == undefined and not fs.isFile(filename) { throw "Choose a regular Arya source file: " + filename }
   let source = sourceOverlay[filename]
+  if packageScope != undefined and packageScope.sources != undefined and not inStandard {
+    let lockedSource = packageScope.sources[filename]
+    if lockedSource == undefined { throw "Source is outside the locked dependency inputs: " + filename }
+    if source == undefined { source = lockedSource }
+  }
   if source == undefined { source = fs.readTextSync(filename) }
   sourceBytes += len(source)
   if sourceBytes > 16777216 { throw "Project exceeds 16 MiB." }
@@ -806,7 +874,20 @@ fn load(filename, active) {
     if s.kind == "import" and s.bridge == "std" and s.specifier == "_mysql" { needsMySQL = true }
     if s.kind == "import" and (s.bridge == "python" or s.bridge == "std" and s.specifier == "_python") { needsPython = true }
     if s.kind == "import" and s.bridge == "std" and has(["testing", "web", "mysql", "python", "ui", "path", "accounting", "money", "finance", "csv", "auth"], s.specifier) { s.unit = load(path.join(standardDirectory, s.specifier + ".arya"), active) }
-    if s.kind == "import" and s.bridge == "arya" { s.unit = load(path.resolve(path.dirname(filename), s.specifier), active) }
+    if s.kind == "import" and s.bridge == "arya" {
+      if s.specifier.startsWith("dep:") {
+        let name = s.specifier.slice(4)
+        let dependency = packageScope?.dependencies?.[name]
+        if dependency == undefined { fail(s.token, "Undeclared dependency: " + name, "ARYA_DEPENDENCY") }
+        s.requested = dependency.entry
+        s.unit = load(dependency.entry, active, dependency)
+      } else {
+        let target = path.resolve(path.dirname(filename), s.specifier)
+        if packageScope != undefined and sourceOverlay[target] == undefined and path.realPath(target) != target { fail(s.token, "Package source imports may not use symlinks.", "ARYA_DEPENDENCY") }
+        if packageScope != undefined and (target.slice(len(packageScope.root)).split("/").includes(".arya") or target.slice(len(packageScope.root)).split("/").includes(".git")) { fail(s.token, "Use a declared dependency to import from the package cache.", "ARYA_DEPENDENCY") }
+        s.unit = load(target, active, packageScope)
+      }
+    }
   }
   active.pop(); units.push(unit); return unit
 }
@@ -1282,6 +1363,7 @@ fn emitFinalizers(e, minimum) {
 fn emitStatement(e, s, env) {
   location(e, s.token)
   if s.kind == "function" { return }
+  if s.kind == "type-alias" { return }
   if s.kind == "declaration" { checkAnnotation(s.binding.annotation, s.value, s.token); if typeCheckEnabled and s.binding.annotation == null { s.binding.inferredType = inferred(s.value) }; let value = expr(e, s.value, env); temp(e, writeBinding(e, env, s.binding, value, 1)); return }
   if s.kind == "expression" { expr(e, s.value, env); return }
   if s.kind == "import" {
@@ -1600,7 +1682,7 @@ fn checkTypes() {
   }
   for unit in units {
     if unit.filename.startsWith(standardDirectory + "/") { continue }
-    checker.check(unit.ast, {lookup: binding, global: nativeGlobal, declared: bindingType, infer: inferred, fresh: freshValue, member: memberType, signature: functionType, outcomes: completions, fail: fail})
+    checker.check(unit.ast, {lookup: binding, global: nativeGlobal, declared: bindingType, infer: inferred, fresh: freshValue, key: computedRecordKey, member: memberType, signature: functionType, outcomes: completions, fail: fail})
   }
   semanticChecking = false; typeCheckEnabled = false
 }
@@ -1684,7 +1766,18 @@ fn analyzeSources(snapshots, root, boundaries) {
   analysisRecover = true
   for snapshot in snapshots { sourceOverlay[snapshot.filename] = snapshot.source }
   let errors = []
-  for snapshot in snapshots { try { load(snapshot.filename, []) } catch error { errors.push({filename: error.file ?? snapshot.filename, error: error}) } }
+  let packages = {}
+  for snapshot in snapshots {
+    try {
+      let manifestRoot = dependencies.rootFor(path.dirname(snapshot.filename))
+      let packageScope = undefined
+      if manifestRoot != null {
+        if packages[manifestRoot] == undefined { packages[manifestRoot] = dependencies.scope(manifestRoot) }
+        packageScope = packages[manifestRoot]
+      }
+      load(snapshot.filename, [], packageScope)
+    } catch error { errors.push({filename: error.file ?? snapshot.filename, error: error}) }
+  }
   for unit in loaded { for error in unit.ast.diagnostics { errors.push({filename: unit.filename, error: error}) } }
   if len(errors) == 0 { try { validateProgram() } catch error { errors.push({filename: error.file ?? currentFile, error: error}) } }
   let documents = []
@@ -1708,6 +1801,7 @@ fn fieldsFor(value, member) {
 }
 
 fn main() {
+  if args[0] == "deps" { dependencies.run(args); return }
   if args[0] == "editor" { editor.run(args); return }
   if args[0] == "create" or args[0] == "init" { project.create(args); return }
   if args[0] == "lsp" {
@@ -1736,6 +1830,7 @@ fn main() {
     print("Arya native " + VERSION + " — self-hosted C11 compiler")
     print("arya create [directory] [--template web|api|cli|ui|desktop|native-gui]")
     print("arya init [directory] --web")
+    print("arya deps sync|update [project-directory]")
     print("arya editor status|install|path [--editor all|code|aryacode|cursor|codium|windsurf]")
     print("arya check|build|run source.arya [-o executable] [-- program arguments]")
     print("arya test file.test.arya | arya fmt file.arya [--check] | arya lint file.arya | arya lsp --stdio")
@@ -1747,6 +1842,9 @@ fn main() {
   standardDirectory = path.join(path.dirname(process.executable()), "stdlib")
   let filename = path.realPath(args[1])
   projectRoot = path.dirname(filename)
+  let root = dependencies.rootFor(projectRoot)
+  let packageScope = undefined
+  if root != null { packageScope = dependencies.scope(root) }
   let output = path.join(projectRoot, ".arya", "native", path.basename(filename).slice(0, -5))
   let compiler = process.env("ARYA_CC") or process.env("CC") or "cc"
   let libraryDirectory = process.env("ARYA_NATIVE_LIBDIR") or path.join(path.dirname(process.executable()), "lib")
@@ -1777,12 +1875,13 @@ fn main() {
   if command != "run" and len(programArgs) > 0 { throw "Program arguments require arya run." }
   let automaticRun = command == "run" and not explicitOutput
   let buildFlags = {calls: callOptimization, advancedCalls: advancedCallOptimization, data: dataOptimization, counters: runtimeCounters}
+  if packageScope?.locked != undefined { buildFlags.dependencies = packageScope.locked }
   if automaticRun {
     for suffix in ["", ".c", ".NOTICE", ".BUILD"] { let info = fs.infoSync(output + suffix); if info != null and info.type != "file" { throw "Native run output must be a regular file: " + output + suffix } }
     if not force and build_cache.reusable(output, filename, compiler, libraryDirectory, mode, sanitize, buildFlags) { let runArgs = [output]; for argument in programArgs { runArgs.push(argument) }; process.exit(process.run(runArgs)) }
   }
   if command == "check" { analysisRecover = true }
-  load(filename, [])
+  load(filename, [], packageScope)
   let syntaxErrors = []; for unit in loaded { for error in unit.ast.diagnostics { syntaxErrors.push(error) } }
   if len(syntaxErrors) > 0 { let first = syntaxErrors[0]; first.diagnostics = syntaxErrors; throw first }
   debugBuild = mode == "-O0"

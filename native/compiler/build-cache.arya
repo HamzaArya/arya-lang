@@ -32,7 +32,7 @@ export fn save(output, source, configuration, units) {
     inputs.push({file: unit.filename, source: unit.source})
     for item in unit.ast.statements {
       if item.kind == "import" and item.unit != undefined {
-        let requested = path.resolve(path.dirname(unit.filename), item.specifier)
+        let requested = item.requested ?? path.resolve(path.dirname(unit.filename), item.specifier)
         if item.bridge == "std" { requested = path.join(path.dirname(process.executable()), "stdlib", item.specifier + ".arya") }
         edges.push({request: requested, resolved: item.unit.filename})
       }

@@ -18,6 +18,10 @@
 | `arya editor path` | Print the packaged VSIX location |
 | `arya editor install --editor code` | Install through a selected editor launcher |
 
+## Project dependencies
+
+Use `arya deps sync [project-directory]` to create or install a lockfile and `arya deps update [project-directory]` to resolve intentional dependency changes. See [project dependencies](project-dependencies.md) for the manifest and import syntax.
+
 ## Build and analysis options
 
 | Option | Meaning |

@@ -1,6 +1,6 @@
 # Arya language reference
 
-This is the stable native **2.0.0** language. Record shorthand, computed keys and record spread were added in alpha.3; older SDKs require the explicit-field alternatives below. Start with [installation](installing.md) and [getting started](getting-started.md). The [native profile](native-profile.md) defines runtime limits and host-library compatibility.
+This reference covers the native **2.1.0** development branch. Record shorthand, computed keys and record spread were added in alpha.3; older SDKs require the explicit-field alternatives below. Start with [installation](installing.md) and [getting started](getting-started.md). The [native profile](native-profile.md) defines runtime limits and host-library compatibility.
 
 ## A complete example
 
@@ -74,7 +74,7 @@ copy.shared.amount = 2
 print(original.shared.amount) # 2
 ```
 
-Known record spreads and literal computed keys retain structural inference, including optional-field overwrite unions. A dynamic computed key or an `any`/union spread conservatively makes the whole literal `any`, including later fields. This is a loss of checking, not proof that the resulting record matches an annotation. Prefer known record contracts and validation where precise types matter. Getters/calls can invalidate narrowing of captured mutable variables; recheck such values after effects.
+Known spreads, computed string literals and string literal constants retain structural inference. A union spread merges possible field types and makes a field optional when it may be absent. A dynamic key can overwrite any preceding field, so their types include the possible new value. An `any` spread makes preceding values `unknown`. Explicit fields written afterward regain their precise type. Getters/calls can invalidate narrowing of captured mutable variables; recheck such values after effects.
 
 ## Lists and iteration
 
@@ -174,11 +174,11 @@ use std "decimal" as decimal
 print(prices.label(decimal.multiply("19.95", "3")))
 ```
 
-Native imports use `use arya` for source modules and `use std` for bundled modules. Top-level declarations can be exported; namespace exports are live and readonly to importers. Explicit Python imports and `std "python"` use a separately installed interpreter. `use js`, npm imports and JavaScript module output belong to the retired compatibility implementation, not this SDK. See the [library catalog](standard-library.md).
+Native imports use `use arya` for source modules and `use std` for bundled modules. Use `use arya "dep:NAME" as module` for [locked project dependencies](project-dependencies.md). Top-level declarations can be exported; namespace exports are live and readonly to importers. Explicit Python imports and `std "python"` use a separately installed interpreter. `use js`, npm imports and JavaScript module output belong to the retired compatibility implementation, not this SDK. See the [library catalog](standard-library.md).
 
 ## Type contracts and errors
 
-Annotations are optional and do not add runtime validation. Supported contracts include primitives, lists, record fields, optional fields, unions, function signatures and promises; there are no user-defined generic declarations or class/interface declarations.
+Annotations are optional and do not add runtime validation. Supported contracts include primitives, lists, record fields, optional fields, unions, function signatures and promises; class and interface declarations are outside the supported syntax.
 
 ```arya
 fn title(person: {name: string, label?: string}): string {
@@ -206,6 +206,21 @@ try {
 
 Errors include source locations and native source frames. Use `std "debug"` for assertions/inspection/tracing and `std "log"` for structured logs. [Security and debugging](native-security-debugging.md) documents practical controls. Expression nesting is bounded to 100; source and runtime resource limits remain enforced.
 
+## Generic functions and aliases
+
+```arya
+type Result<T, E> = {value: T, error?: E} | {value?: T, error: E}
+
+fn identity<T>(value: T): T {
+  return value
+}
+
+const amount: string = identity("19.95")
+const valid: Result<string, string> = {value: amount}
+```
+
+Type aliases are module-local and must be declared before use. They can use earlier aliases and structural types. Functions infer type arguments from positional arguments, including matching array, record, promise and callback-result types. An uninferred type parameter becomes `unknown` at the call site. Generic functions share one native implementation.
+
 ## Familiarities and differences from JavaScript
 
 | Area | Arya native behavior |
@@ -217,6 +232,6 @@ Errors include source locations and native source frames. Use `std "debug"` for 
 | Object model | No prototype chain, classes or complete JavaScript property-descriptor semantics |
 | Numbers/text | Binary64 arithmetic and UTF-16 indexing are familiar; exact decimals use explicit libraries |
 | Execution | Ahead-of-time C11/native executable with Arya's runtime; no Node or JavaScript execution engine |
-| Missing constructs | Destructuring, user generics, generators, template interpolation, ternaries and general JavaScript syntax are not accepted |
+| Missing constructs | Destructuring, generators, template interpolation, ternaries and general JavaScript syntax are not accepted |
 
 The earlier aliases `keep`, `task`, `give`, `when`, `otherwise`, `each` and implicit `say` were already retired before alpha.3; use `const`, `fn`, `return`, `if`, `else`, `for` and `print`. Properties such as `ui.when` remain legal. This update adds syntax without renaming existing canonical forms. See [changes and verification](native-syntax.md) for qualification and remaining work.

@@ -1,18 +1,14 @@
 {
   "name": "arya-native",
-  "version": "2.0.0",
-  "status": "stable",
+  "version": "2.1.0",
+  "status": "development",
   "compiler": "Self-hosted Arya frontend, C11 ahead-of-time backend, native managed value runtime",
   "requiresNodeForCompiler": false,
   "requiresNodeForPrograms": false,
   "requiresPythonForBuildOrCorePrograms": false,
   "legacyStandardModulesWithNativeImplementations": 18,
   "publicNativeModules": 28,
-  "qualifiedPlatforms": [
-    "darwin-arm64",
-    "linux-x64",
-    "windows-cygwin-x64"
-  ],
+  "qualifiedPlatforms": [],
   "build": {
     "core": "POSIX shell, make, C11 compiler",
     "fullSourceSDK": "core tools plus C++20 for Ada URL and Perl for OpenSSL configuration",
@@ -33,7 +29,8 @@
     "dense and sparse lists",
     "records with shorthand fields, string computed keys and shallow record spread",
     "functions and closures",
-    "relative modules with live exports",
+    "relative modules with live exports and locked local and Git dependencies",
+    "inferred generic functions and module-local type aliases",
     "if/while/for-at",
     "default/rest parameters and spread",
     "concise functions and pipelines",

@@ -63,6 +63,7 @@ native-test: native native-crypto native-auth
 	sh native/tests/function-calls.sh
 	sh native/tests/advanced-calls.sh
 	sh native/tests/record-literals.sh
+	sh native/tests/project-language-2.1.sh
 	sh native/tests/data-optimization.sh
 	sh native/tests/fixed-format.sh
 	sh native/tests/data-paths.sh

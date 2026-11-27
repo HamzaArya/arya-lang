@@ -85,7 +85,8 @@ same(events.join(","), "getter,after")
 same(snapshot, {first: {value: "read"}, later: 7, after: 3})
 same(Object.hasOwn(snapshot, "added"), false)
 snapshot.first = {value: "mutable copy"}
-same(snapshot.first.value, "mutable copy")
+const copied: any = snapshot
+same(copied.first.value, "mutable copy")
 
 events = []
 let throwing: any = {}

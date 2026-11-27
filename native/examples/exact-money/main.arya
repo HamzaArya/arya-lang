@@ -1,0 +1,51 @@
+use std "csv" as csv
+use std "decimal" as decimal
+use std "io" as io
+use std "money" as money
+use arya "dep:report" as report
+
+const policy = {currency: "USD", scale: 2, rounding: "half-even"}
+money.create("0", policy)
+
+const totals = new Map()
+let records = 0
+
+fn consume(rows: string[][]) {
+  for row in rows {
+    records += 1
+    const account = row[0]
+    const currency = row[1]
+    const text = row[2]
+    if records == 1 {
+      if len(row) != 3 or account != "account" or currency != "currency" or text != "amount" {
+        throw new Error("Expected account,currency,amount header")
+      }
+      continue
+    }
+    if len(row) != 3 or account == undefined or account == "" or len(account) > 64 or currency != policy.currency or text == undefined {
+      throw new Error("Invalid account or currency at record " + str(records))
+    }
+    const checked = report.amount(text)
+    const amount = checked.value
+    if amount == undefined {
+      throw new Error((checked.error ?? "Invalid amount") + " at record " + str(records))
+    }
+    if not totals.has(account) and totals.size >= 4096 {
+      throw new Error("At most 4096 accounts are supported")
+    }
+    const previous: string = totals.get(account) ?? "0"
+    const total: string = report.add({value: previous}, amount, decimal.add)
+    totals.set(account, total)
+  }
+}
+
+await csv.each(fn() { return io.readChunk(65532) }, consume, {decoder: {maxColumns: 3, maxFieldUnits: 1024}})
+if records == 0 { throw new Error("CSV header is required") }
+
+const accounts = []
+for pair in totals {
+  const rounded = money.create(pair[1], policy)
+  accounts.push({account: pair[0], total: money.format(rounded)})
+}
+const output = {...policy, rows: records - 1, accounts}
+print(JSON.stringify(output))

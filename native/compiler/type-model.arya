@@ -8,6 +8,7 @@ export fn kind(value) {
 }
 export fn text(value) {
   let k = kind(value)
+  if k == "variable" { return value.name }
   if k == "schema" { return "Schema<" + text(value.value) + ">" }
   if k == "async-iterator" { return "AsyncIterator<" + text(value.value) + ">" }
   if k == "array" { return text(value.value) + "[]" }
@@ -16,6 +17,7 @@ export fn text(value) {
   if k == "record" {
     let parts = []
     for key in runtime.keys(value.fields) { let field = value.fields[key]; let mark = ""; if field.optional { mark = "?" }; parts.push(key + mark + ": " + text(field.type)) }
+    if value.additional != undefined { parts.push("[key: string]: " + text(value.additional)) }
     return "{" + parts.join(", ") + "}"
   }
   if k == "function" { let parts = []; for item in value.parameters { parts.push(text(item)) }; return "fn(" + parts.join(", ") + "): " + text(value.result) }
@@ -25,7 +27,7 @@ export fn union(values) {
   let result = []; let names = []
   for value in values {
     let items = [value]; if kind(value) == "union" { items = value.values }
-    for item in items { let label = text(item); if kind(item) != "never" and not names.includes(label) { names.push(label); result.push(item) } }
+    for item in items { let label = text(item); if kind(item) == "variable" { label = item.id }; if kind(item) != "never" and not names.includes(label) { names.push(label); result.push(item) } }
   }
   if len(result) == 0 { return "never" }
   if len(result) == 1 { return result[0] }
@@ -65,6 +67,7 @@ export fn assignable(from, to, invariant, depth) {
   if a == "union" { for item in from.values { if not assignable(item, to, invariant, depth + 1) { return false } }; return true }
   if b == "union" { for item in to.values { if assignable(from, item, invariant, depth + 1) { return true } }; return false }
   if a != b { return b == "void" and (a == "undefined" or a == "void") }
+  if a == "variable" { return from.id == to.id }
   if a == "array" or a == "promise" { return assignable(from.value, to.value, invariant, depth + 1) and (not invariant or a == "promise" or assignable(to.value, from.value, true, depth + 1)) }
   if a == "record" {
     # Trusted library inputs can promise not to replace their data fields.
@@ -72,7 +75,7 @@ export fn assignable(from, to, invariant, depth) {
     let writable = invariant and not to.readonly
     for key in runtime.keys(to.fields) {
       let expected = to.fields[key]; let actual = from.fields[key]
-      if actual == undefined { if not expected.optional { return false }; continue }
+      if actual == undefined { if not expected.optional or from.additional != undefined and not assignable(from.additional, expected.type, invariant, depth + 1) { return false }; continue }
       if actual.optional and not expected.optional { return false }
       if not assignable(actual.type, expected.type, invariant, depth + 1) { return false }
       if writable and ((expected.optional and not actual.optional) or not assignable(expected.type, actual.type, true, depth + 1)) { return false }
@@ -80,6 +83,7 @@ export fn assignable(from, to, invariant, depth) {
     return true
   }
   if a == "function" {
+    if from.generic != to.generic and (from.generic != undefined or to.generic != undefined) { return false }
     if required(from) > required(to) { return false }
     let i = 0
     for item in to.parameters { let target = parameter(from, i); if target != undefined and not assignable(parameter(to, i), target, false, depth + 1) { return false }; i += 1 }
@@ -102,13 +106,54 @@ export fn record(fields, optional) {
 # are copied, so optional overwrite inference cannot mutate a source contract.
 export fn recordField(result, name, value) {
   if kind(result) != "record" { return "any" }
+  if name == undefined { return recordOpen(result, value) }
   result.fields[name] = {type: value, optional: false}; return result
 }
+fn combine(left, right) {
+  if left == undefined { return right }
+  if right == undefined { return left }
+  if left == "unknown" or right == "unknown" or left == "any" or right == "any" { return "unknown" }
+  return union([left, right])
+}
+fn recordOpen(result, incoming) {
+  if incoming == "any" { incoming = "unknown" }
+  result.additional = combine(result.additional, incoming)
+  for name in runtime.keys(result.fields) {
+    let field = result.fields[name]
+    result.fields[name] = {type: combine(field.type, incoming), optional: field.optional}
+  }
+  return result
+}
 export fn recordSpread(result, source) {
-  if kind(result) != "record" or kind(source) != "record" { return "any" }
+  if kind(source) == "never" { return result }
+  if kind(source) == "any" { return recordOpen(result, "unknown") }
+  if kind(source) == "union" {
+    let fields = {}; let branches = []; let additional = undefined
+    for option in source.values {
+      let copy = {}; for name in runtime.keys(result.fields) { copy[name] = result.fields[name] }
+      let branch = {kind: "record", fields: copy, additional: result.additional}
+      recordSpread(branch, option); branches.push(branch)
+      additional = combine(additional, branch.additional)
+      for name in runtime.keys(branch.fields) { fields[name] = true }
+    }
+    let merged = {}
+    for name in runtime.keys(fields) {
+      let value = undefined; let optional = false
+      for branch in branches {
+        let field = branch.fields[name]
+        if field == undefined { optional = true; value = combine(value, branch.additional) }
+        else { value = combine(value, field.type); optional = optional or field.optional }
+      }
+      merged[name] = {type: value, optional: optional}
+    }
+    result.fields = merged; result.additional = additional; return result
+  }
+  if kind(source) != "record" { return recordOpen(result, "unknown") }
+  if source.additional != undefined { recordOpen(result, source.additional) }
   for name in runtime.keys(source.fields) {
     let incoming = source.fields[name]; let previous = result.fields[name]
-    if incoming.optional and previous != undefined { result.fields[name] = {type: union([previous.type, incoming.type]), optional: previous.optional} }
+    if incoming.optional and previous != undefined { result.fields[name] = {type: combine(previous.type, incoming.type), optional: previous.optional} }
+    else if incoming.optional and result.additional != undefined { result.fields[name] = {type: combine(result.additional, incoming.type), optional: true} }
     else { result.fields[name] = {type: incoming.type, optional: incoming.optional} }
   }
   return result
@@ -118,4 +163,77 @@ export fn recordSpreadable(value) {
   if k == "record" or k == "any" or k == "never" { return true }
   if k == "union" { for item in value.values { if not recordSpreadable(item) { return false } }; return true }
   return false
+}
+
+# Type variables are compiler-only. Instantiate a structural contract at a call
+# or alias application, while unrelated enclosing variables retain their identity.
+export fn substitute(value, bindings) {
+  let k = kind(value)
+  if k == "variable" { return bindings[value.id] ?? value }
+  if k == "array" { return array(substitute(value.value, bindings)) }
+  if k == "promise" { return promise(substitute(value.value, bindings)) }
+  if k == "union" {
+    let items = []; for item in value.values { items.push(substitute(item, bindings)) }; return union(items)
+  }
+  if k == "record" {
+    let fields = {}
+    for name in runtime.keys(value.fields) {
+      let field = value.fields[name]
+      fields[name] = {type: substitute(field.type, bindings), optional: field.optional}
+    }
+    let additional = undefined
+    if value.additional != undefined { additional = substitute(value.additional, bindings) }
+    return {kind: k, fields: fields, readonly: value.readonly, additional: additional}
+  }
+  if k == "function" {
+    let parameters = []; let rest = undefined
+    for item in value.parameters { parameters.push(substitute(item, bindings)) }
+    if value.rest != undefined { rest = substitute(value.rest, bindings) }
+    return {kind: k, parameters: parameters, result: substitute(value.result, bindings), optional: value.optional, rest: rest, loose: value.loose, builtin: value.builtin, generic: value.generic}
+  }
+  return value
+}
+export fn inferVariables(pattern, value, bindings, variables) {
+  let k = kind(pattern)
+  if k == "variable" and variables.includes(pattern.id) {
+    if kind(value) != "never" and kind(value) != "any" { bindings[pattern.id] = combine(bindings[pattern.id], value) }
+    return
+  }
+  if kind(value) == "union" {
+    for branch in value.values { inferVariables(pattern, branch, bindings, variables) }
+    return
+  }
+  if k != kind(value) { return }
+  if k == "array" or k == "promise" { inferVariables(pattern.value, value.value, bindings, variables) }
+  if k == "record" {
+    for key in runtime.keys(pattern.fields) {
+      if value.fields[key] != undefined { inferVariables(pattern.fields[key].type, value.fields[key].type, bindings, variables) }
+    }
+  }
+  if k == "function" {
+    inferVariables(pattern.result, value.result, bindings, variables)
+  }
+}
+
+
+# Alias application may duplicate a type through several structural fields.
+# Bound the expanded tree before later checking or printing traverses it.
+export fn bounded(value) {
+  let budget = 4096
+  fn visit(node, depth) {
+    budget -= 1
+    if budget < 0 or depth > 60 { return false }
+    let k = kind(node)
+    if k == "array" or k == "promise" { return visit(node.value, depth + 1) }
+    if k == "record" {
+      for name in runtime.keys(node.fields) { if not visit(node.fields[name].type, depth + 1) { return false } }
+    }
+    if k == "union" { for item in node.values { if not visit(item, depth + 1) { return false } } }
+    if k == "function" {
+      for item in node.parameters { if not visit(item, depth + 1) { return false } }
+      return visit(node.result, depth + 1)
+    }
+    return true
+  }
+  return visit(value, 0)
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0 — development
+
+- Lock local source fingerprints and resolved Git commits with `arya deps sync` and `arya deps update`.
+- Retain known record fields across union spreads and computed keys. Unknown overwrites require validation before typed use.
+- Add inferred generic functions and module-local type aliases.
+- Add the exact-money CSV tutorial with a runnable, locked example.
+
 ## 2.0.0 — stable
 
 - Add `std "gui"` for direct AppKit, GTK 3 and Win32 widgets and queued native events. Platform implementations are qualified separately. Windows builds use Cygwin’s POSIX runtime; a standalone MSVC/MinGW port is not claimed.
