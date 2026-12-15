@@ -39,6 +39,12 @@ debug.assert(paid.tag == "paid")
 debug.assert(Object.isFrozen(PaymentResult))
 debug.assert(Object.isFrozen(paid))
 
+const match = [true]
+debug.assert(match[0])
+debug.assert(match [0])
+debug.assert(match and true)
+debug.assert(match or false)
+
 let mutationRejected = false
 try { paid.receipt = "changed" } catch error { mutationRejected = error.name == "TypeError" }
 debug.assert(mutationRejected)

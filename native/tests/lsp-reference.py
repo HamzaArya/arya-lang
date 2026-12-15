@@ -206,6 +206,13 @@ identity("probe")
             request("textDocument/documentSymbol", {"textDocument": {"uri": uri}})
             published = [message["params"] for message in notifications if message["method"] == "textDocument/publishDiagnostics"]
             assert not any(item["severity"] == 1 for item in published[-1]["diagnostics"]), published[-1]
+            ui_source = 'use std "ui" as ui\nconst value: number = "bad"\nui.text(str(value))\n'
+            send("textDocument/didChange", {"textDocument": {"uri": uri, "version": 15}, "contentChanges": [{"text": ui_source}]})
+            request("textDocument/documentSymbol", {"textDocument": {"uri": uri}})
+            published = [message["params"] for message in notifications if message["method"] == "textDocument/publishDiagnostics"
+                         and message["params"]["uri"] == uri]
+            assert any(item["code"] == "ARYA_TYPE" and item["range"]["start"]["line"] == 1
+                       for item in published[-1]["diagnostics"]), published[-1]
             send("textDocument/didClose", {"textDocument": {"uri": uri}})
             first, second = root / "first", root / "second"
             first.mkdir(); second.mkdir()

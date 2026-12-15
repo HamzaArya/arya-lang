@@ -704,7 +704,10 @@ fn readViewExpression(p) { return expression(p, 0) }
 fn primary(p) {
   let token = current(p)
   let after = p.tokens[p.at + 1]
-  if is(p, "match") and after.text != "(" and (after.kind == "word" or after.kind == "string" or after.kind == "number" or after.text == "[") { take(p); return matchValue(p, token) }
+  # A bracket continues an existing expression such as match[0]. Likewise,
+  # infix words can follow a variable named match.
+  let subjectWord = after.kind == "word" and not has(["and", "or", "in"], after.text)
+  if is(p, "match") and (subjectWord or after.kind == "string" or after.kind == "number") { take(p); return matchValue(p, token) }
   if is(p, "view") and p.tokens[p.at + 1].kind == "symbol" and p.tokens[p.at + 1].text == "{" { take(p); let value = views.parse(p, readViewExpression, fail); return {kind: "view", token: token, children: value.children, html: value.html} }
   if match(p, "async") { expect(p, "fn"); let generic = beginTypeParameters(p); let result = functionValue(p, token, true, generic.parameters); endTypeParameters(p, generic); return result }
   if match(p, "new") {
