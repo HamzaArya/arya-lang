@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Check opaque parsed decimals across arithmetic and money APIs. Report literal operand errors at their source and suggest parsing exact text.
+- Add the standard generic `result.Result`, schema-inferred `validate.tryParse` and structured validation issue types. Add a CSV example and an invoice quickstart.
+
+- Add top-level named type aliases, immutable data-carrying enums and exhaustive `match` expressions. Enum constructors require typed named payloads; values expose stable `type`/`tag` fields, serialize as records and work across exported Arya modules.
+- Add erased generics for type aliases, functions and enums, with argument inference, explicit type arguments, structural constraints, qualified module applications and specialized exhaustive matching.
+- Extend checking, native emission, formatting, language-server completion, editor highlighting and snippets for domain modeling. Add optimized/reference, sanitizer and collector-stress coverage.
+
 ## 2.0.0 — stable
 
 - Add `std "gui"` for direct AppKit, GTK 3 and Win32 widgets and queued native events. Platform implementations are qualified separately. Windows builds use Cygwin’s POSIX runtime; a standalone MSVC/MinGW port is not claimed.

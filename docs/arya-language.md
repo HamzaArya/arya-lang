@@ -1,6 +1,6 @@
 # Arya language reference
 
-This is the stable native **2.0.0** language. Record shorthand, computed keys and record spread were added in alpha.3; older SDKs require the explicit-field alternatives below. Start with [installation](installing.md) and [getting started](getting-started.md). The [native profile](native-profile.md) defines runtime limits and host-library compatibility.
+This reference describes the current native source checkout. The published **2.0.0** language includes the record syntax added in alpha.3; the checkout additionally contains an unreleased domain-modeling candidate with named types, enums and exhaustive matching. Build the compiler from this checkout to use candidate syntax. Start with [installation](installing.md) and [getting started](getting-started.md). The [native profile](native-profile.md) defines runtime limits and host-library compatibility.
 
 ## A complete example
 
@@ -39,6 +39,82 @@ print(count, profile.name)
 Values include binary64 numbers, booleans, strings, lists, records, functions, `null` and `undefined`. Native host helpers supply other bounded values such as Map, Set, Buffer and Promise. Integer-looking numbers are still binary64; use the [decimal, money and accounting libraries](standard-library.md) when exact arithmetic is required. `0.1 + 0.2` is not an exact decimal calculation.
 
 Single- and double-quoted strings support the documented escapes; triple-quoted strings are raw multiline text. Strings use UTF-16 indexing, while iteration yields Unicode code points. Backtick interpolation, block comments and arbitrary-precision integer literals are not provided. Use concatenation or library formatting explicitly.
+
+## Named types, enums and exhaustive matching
+
+Top-level `type` declarations give an existing structural contract a reusable name. They are erased from the executable and do not validate external data at runtime. A local type must be declared before it is used. Exported types can be referenced through the namespace of an earlier `use arya` import.
+
+```arya
+type Customer = {id: string, name: string}
+
+export type Invoice = {
+  customer: Customer,
+  total: string
+}
+```
+
+An `enum` defines a nominal type and a frozen namespace of variants. A unit variant is a value. A data variant is a constructor whose named payload fields all require annotations.
+
+```arya
+enum PaymentResult {
+  pending
+  paid(receipt: string, amount: number)
+  declined(reason: string)
+}
+
+const waiting: PaymentResult = PaymentResult.pending
+const result: PaymentResult = PaymentResult.paid("r-7", 19.5)
+```
+
+Enum namespaces and constructed values are shallowly frozen. Each value is a transparent record with a stable `type`, a `tag`, and then its named payload fields. For example, `result` above serializes like `{"type":"PaymentResult","tag":"paid","receipt":"r-7","amount":19.5}`. Nested payload records and lists retain their own mutability. Treat decoded or otherwise external records as untrusted data and validate them before giving them an enum contract.
+
+`match` is an expression. It evaluates its subject once, selects one qualified variant and binds payloads positionally in their declaration order. Every variant must appear exactly once; there is no silent default arm. Every arm is an expression, and the result type is the union of the arm result types.
+
+```arya
+fn describe(result: PaymentResult): string => match result {
+  PaymentResult.pending => "Pending"
+  PaymentResult.paid(receipt, amount) => "Paid " + receipt + " for " + str(amount)
+  PaymentResult.declined(reason) => "Declined: " + reason
+}
+```
+
+Types and enums can cross Arya module boundaries. Export them with `export type` or `export enum`, import their module normally, then use qualified forms such as `payments.PaymentResult` and `payments.PaymentResult.paid(...)`.
+
+Named aliases cannot refer to themselves. Enums are nominal even though their runtime representation is transparent. `type` and `match` are contextual syntax, preserving existing helpers with those names outside declaration and match positions.
+
+### Generics
+
+Type aliases, functions and enums can declare erased type parameters. Calls infer arguments from values; an explicit application places type arguments immediately before the call parentheses.
+
+```arya
+type Page<T> = {items: T[], next?: string}
+
+enum Result<T, E> {
+  ok(value: T)
+  error(reason: E)
+}
+
+fn identity<T>(value: T): T => value
+
+const page: Page<number> = {items: [1, 2, 3]}
+const inferred: string = identity("Arya")
+const explicit: number = identity<number>(42)
+const result: Result<number, string> = Result.ok(42)
+```
+
+A structural constraint follows the parameter name. It is available while checking the function body and is validated after inference or explicit application.
+
+```arya
+fn identifier<T: {id: string}>(value: T): string => value.id
+
+print(identifier({id: "customer-1", active: true}))
+```
+
+Generic enum matching specializes payload bindings from the matched value. Enum types are nominal and their arguments are invariant. Payload-free variants and unused constructor parameters remain safely applicable because they carry no value of that parameter. Generic declarations and applications can cross Arya modules, for example `api.Page<string>` and `api.choose<number>(1)`.
+
+Generics are compile-time contracts and add no runtime descriptors, allocation or dispatch. Type arguments must be supplied when inference has no evidence. Default type parameters, higher-kinded types, variance annotations and recursive aliases are not supported.
+
+Standard modules can also export types. In the source candidate, `decimal.Decimal` names an opaque parsed decimal, `validate.Schema<T>` describes a runtime validator, and `result.Result<T, E>` carries a success value or failure reason. The module prefix is the alias in your import. See the [parsed decimal guide](native-finance-data.md) and [validation example](standard-library.md#validating-input-with-result).
 
 ## Records and composition
 
@@ -174,11 +250,11 @@ use std "decimal" as decimal
 print(prices.label(decimal.multiply("19.95", "3")))
 ```
 
-Native imports use `use arya` for source modules and `use std` for bundled modules. Top-level declarations can be exported; namespace exports are live and readonly to importers. Explicit Python imports and `std "python"` use a separately installed interpreter. `use js`, npm imports and JavaScript module output belong to the retired compatibility implementation, not this SDK. See the [library catalog](standard-library.md).
+Native imports use `use arya` for source modules and `use std` for bundled modules. Top-level values, functions, named types and enums can be exported. Runtime namespace exports are live and readonly to importers; exported type aliases exist only for checking. Explicit Python imports and `std "python"` use a separately installed interpreter. `use js`, npm imports and JavaScript module output belong to the retired compatibility implementation, not this SDK. See the [library catalog](standard-library.md).
 
 ## Type contracts and errors
 
-Annotations are optional and do not add runtime validation. Supported contracts include primitives, lists, record fields, optional fields, unions, function signatures and promises; there are no user-defined generic declarations or class/interface declarations.
+Annotations are optional and do not add runtime validation. Supported contracts include primitives, lists, record fields, optional fields, unions, function signatures, promises, named aliases, nominal enums and erased generic declarations. There are no class/interface declarations or higher-kinded types.
 
 ```arya
 fn title(person: {name: string, label?: string}): string {
@@ -214,9 +290,10 @@ Errors include source locations and native source frames. Use `std "debug"` for 
 | Function/module syntax | `fn`, `use std`, `use arya`, `export fn`; no JavaScript `function`, `import` or npm resolution |
 | Equality and logic | `==` is strict; `and`/`or`/`not` are canonical logical forms |
 | Record syntax | Alpha.3 adds shorthand/computed/spread forms; keys must be strings and spread sources must be records |
+| Domain modeling | Named structural types, nominal immutable enums and exhaustive expression matching are explicit Arya forms |
 | Object model | No prototype chain, classes or complete JavaScript property-descriptor semantics |
 | Numbers/text | Binary64 arithmetic and UTF-16 indexing are familiar; exact decimals use explicit libraries |
 | Execution | Ahead-of-time C11/native executable with Arya's runtime; no Node or JavaScript execution engine |
-| Missing constructs | Destructuring, user generics, generators, template interpolation, ternaries and general JavaScript syntax are not accepted |
+| Missing constructs | Destructuring, generic defaults/higher-kinded types, generators, template interpolation, ternaries and general JavaScript syntax are not accepted |
 
 The earlier aliases `keep`, `task`, `give`, `when`, `otherwise`, `each` and implicit `say` were already retired before alpha.3; use `const`, `fn`, `return`, `if`, `else`, `for` and `print`. Properties such as `ui.when` remain legal. This update adds syntax without renaming existing canonical forms. See [changes and verification](native-syntax.md) for qualification and remaining work.

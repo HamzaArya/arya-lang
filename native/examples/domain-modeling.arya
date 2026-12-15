@@ -1,0 +1,22 @@
+type Order = {
+  id: string,
+  customer: string,
+  total: string
+}
+
+enum Fulfillment {
+  queued(order: Order)
+  shipped(order: Order, tracking: string)
+  cancelled(order: Order, reason: string)
+}
+
+fn summary(state: Fulfillment): string => match state {
+  Fulfillment.queued(order) => order.id + " is queued"
+  Fulfillment.shipped(order, tracking) => order.id + " shipped as " + tracking
+  Fulfillment.cancelled(order, reason) => order.id + " cancelled: " + reason
+}
+
+const order: Order = {id: "order-1042", customer: "Samira", total: "59.85"}
+const state: Fulfillment = Fulfillment.shipped(order, "AF-2048")
+print(summary(state))
+print(JSON.stringify(state))

@@ -782,7 +782,7 @@ static AV astd(const char *name) {
 #endif
   else if(!strcmp(name,"env")){const char *names[]={"get","require","int","bool"};for(int i=0;i<4;i++)astdfield(roots[0],names[i],500+i);}
   else if(!strcmp(name,"datetime")){const char *names[]={"date","instant","zoned","fromDate","toDate","dateAt","atOffset"};for(int i=0;i<7;i++)astdfield(roots[0],names[i],510+i);}
-  else if(!strcmp(name,"validate")){const char *names[]={"string","number","integer","boolean","enum","optional","nullable","array","object","check","parse"};for(int i=0;i<11;i++)astdfield(roots[0],names[i],700+i);}
+  else if(!strcmp(name,"_validate")||!strcmp(name,"validate")){const char *names[]={"string","number","integer","boolean","enum","optional","nullable","array","object","check","parse"};for(int i=0;i<11;i++)astdfield(roots[0],names[i],700+i);}
   else if(!strcmp(name,"debug")){const char *names[]={"assert","inspect","trace"};for(int i=0;i<3;i++)astdfield(roots[0],names[i],800+i);}
   else if(!strcmp(name,"log")){astdfield(roots[0],"create",810);}
   else if(!strcmp(name,"json")) {astdfield(roots[0],"parse",200);astdfield(roots[0],"stringify",201);astdasyncfield(roots[0],"read",202);astdasyncfield(roots[0],"write",203);}

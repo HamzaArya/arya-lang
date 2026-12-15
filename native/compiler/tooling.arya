@@ -51,13 +51,15 @@ export fn inspect(ast, lookup, infer, member, referencesOnly) {
       body(node.body); return
     }
     if node.kind == "literal" { return }
+    if node.kind == "freeze" { expression(node.value); return }
+    if node.kind == "match" { expression(node.subject); for arm in node.arms { names(arm.scope); expression(arm.value) }; return }
     if node.kind == "object" { for field in node.fields { if field.computed != undefined { expression(field.computed) }; expression(field.value) }; return }
     if node.kind == "list" { for value in node.items { expression(value) }; return }
     if node.kind == "binary" { expression(node.left); expression(node.right); return }
     if node.kind == "member" { expression(node.object); expression(node.key); state.members.push(node); if member != undefined { let found = member(node); if found != null { state.references.push({binding: found, node: node, token: node.key.token, access: "member"}) } }; return }
     if node.kind == "call" or node.kind == "new" { state.calls.push(node); expression(node.callee); for value in node.arguments { expression(value) }; return }
-    if node.kind == "pipe" { expression(node.value); expression(node.callee); for value in node.arguments { expression(value) }; return }
-    if node.kind == "chain" { expression(node.base); for step in node.steps { if step.kind == "member" { expression(step.key) } else { for value in step.arguments { expression(value) } } }; return }
+    if node.kind == "pipe" { state.calls.push(node); expression(node.value); expression(node.callee); for value in node.arguments { expression(value) }; return }
+    if node.kind == "chain" { state.calls.push(node); expression(node.base); for step in node.steps { if step.kind == "member" { expression(step.key) } else { for value in step.arguments { expression(value) } } }; return }
     if node.kind == "view" { view(node.children); return }
     if node.value != undefined { expression(node.value) }
   }
@@ -74,8 +76,9 @@ export fn inspect(ast, lookup, infer, member, referencesOnly) {
     for item in block.statements {
       if stopped and item.kind != "function" { diagnostic(item.token, "ARYA_UNREACHABLE", "Statement is unreachable after unconditional control flow.") }
       if ["return", "throw", "break", "continue"].includes(item.kind) { stopped = true }
-      if item.exported { state.exports.push(item.binding) }
-      if item.kind == "declaration" or item.kind == "function" { expression(item.value) }
+      if item.exported and item.binding != undefined { state.exports.push(item.binding) }
+      if item.kind == "declaration" or item.kind == "function" or item.kind == "enum" { expression(item.value) }
+      else if item.kind == "type" { }
       else if item.kind == "import" { }
       else if item.kind == "assignment" { let access = "readwrite"; if item.operator == "=" { access = "write" }; expression(item.target, access); expression(item.value) }
       else if item.kind == "expression" {

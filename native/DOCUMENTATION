@@ -68,6 +68,9 @@ file|native/examples/accounting-benchmark.arya|examples/accounting-benchmark.ary
 file|native/examples/auth-service.arya|examples/auth-service.arya
 file|native/examples/auth-local.arya|examples/auth-local.arya
 file|native/examples/calculation-worker.arya|examples/calculation-worker.arya
+file|native/examples/domain-modeling.arya|examples/domain-modeling.arya
+file|native/examples/generics.arya|examples/generics.arya
+file|native/examples/validate-csv.arya|examples/validate-csv.arya
 file|native/examples/journal-report.arya|examples/journal-report.arya
 file|native/examples/learner-review/starter.arya|examples/learner-review/starter.arya
 file|native/examples/record-composition.arya|examples/record-composition.arya

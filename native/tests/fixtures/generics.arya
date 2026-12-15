@@ -1,0 +1,72 @@
+use std "debug" as debug
+
+type Page<T> = {
+  items: T[],
+  next?: string
+}
+
+type Pair<T, U> = {first: T, second: U}
+
+type Identified<T: {id: string}> = {value: T}
+
+enum Result<T, E> {
+  ok(value: T)
+  error(reason: E)
+}
+
+enum Option<T> {
+  none
+  some(value: T)
+}
+
+fn identity<T>(value: T): T => value
+
+async fn asyncIdentity<T>(value: T): T => value
+
+fn identifier<T: {id: string}>(value: T): string => value.id
+
+fn pageOf<T>(value: T): Page<T> => {items: [value]}
+
+fn first<T>(page: Page<T>): T | undefined => page.items[0]
+
+fn describe(result: Result<number, string>): string => match result {
+  Result.ok(value) => "ok:" + str(value)
+  Result.error(reason) => "error:" + reason
+}
+
+fn optionLabel(value: Option<string>): string => match value {
+  Option.none => "none"
+  Option.some(item) => item
+}
+
+const inferred: string = identity("arya")
+const explicit: number = identity<number>(42)
+const anonymous = fn<T>(value: T): T => value
+const anonymousValue: boolean = anonymous(true)
+const awaited: string = await asyncIdentity("async")
+const page: Page<number> = pageOf(7)
+const pair: Pair<string, number> = {first: "age", second: 3}
+const identified: Identified<{id: string, active: boolean}> = {value: {id: "c-1", active: true}}
+const ok: Result<number, string> = Result.ok(7)
+const failed: Result<number, string> = Result.error("denied")
+const empty: Option<string> = Option.none
+const present: Option<string> = Option.some("ready")
+
+debug.assert(inferred == "arya")
+debug.assert(explicit == 42)
+debug.assert(anonymousValue)
+debug.assert(awaited == "async")
+debug.assert(page.items[0] == 7)
+debug.assert(first(page) == 7)
+debug.assert(pair.second == 3)
+debug.assert(identified.value.active)
+debug.assert(identifier({id: "customer-1", active: true}) == "customer-1")
+debug.assert(describe(ok) == "ok:7")
+debug.assert(describe(failed) == "error:denied")
+debug.assert(empty.tag == "none")
+debug.assert(present.value == "ready")
+debug.assert(optionLabel(empty) == "none")
+debug.assert(optionLabel(present) == "ready")
+debug.assert(Object.isFrozen(ok))
+
+print("generics: aliases, inference, constraints and enums passed")

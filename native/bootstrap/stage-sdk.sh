@@ -68,8 +68,13 @@ sh "$root/native/bootstrap/copy-documentation.sh" sdk "$root" "$destination"
 cat > "$destination/README.txt" <<'TEXT'
 Arya native SDK
 
-Run ./arya --version, then ./arya create my-app --template cli.
-Run ./arya build decimal.arya -o ./example and execute ./example directly.
+From this directory, run the invoice example.
+  ./arya run examples/learner-review/starter.arya
+  ./arya build examples/learner-review/starter.arya -o ./invoice --release
+  ./invoice 9007199254740993.01 3
+
+The default total is 59.85. The larger invoice totals 27021597764222979.03.
+Create your own project with ./arya create my-app --template cli.
 Keep lib/ and stdlib/ beside arya. A C11 toolchain builds applications.
 Node/npm are not required. Python is used only by explicit Python bridges;
 MySQL applications need a separately installed native MySQL C client SDK.

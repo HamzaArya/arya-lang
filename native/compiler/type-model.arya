@@ -7,7 +7,12 @@ export fn kind(value) {
   return value
 }
 export fn text(value) {
+  if value != null and value != undefined and value.aliasName != undefined { return value.aliasName }
   let k = kind(value)
+  if k == "parameter" { return value.name }
+  if k == "wildcard" { return "never" }
+  if k == "generic" { let names = []; for parameter in value.parameters { names.push(parameter.name) }; return value.name + "<" + names.join(", ") + ">" }
+  if k == "enum" { let suffix = ""; if value.arguments != undefined { let names = []; for argument in value.arguments { names.push(text(argument)) }; suffix = "<" + names.join(", ") + ">" }; return value.name + suffix }
   if k == "schema" { return "Schema<" + text(value.value) + ">" }
   if k == "async-iterator" { return "AsyncIterator<" + text(value.value) + ">" }
   if k == "array" { return text(value.value) + "[]" }
@@ -18,14 +23,23 @@ export fn text(value) {
     for key in runtime.keys(value.fields) { let field = value.fields[key]; let mark = ""; if field.optional { mark = "?" }; parts.push(key + mark + ": " + text(field.type)) }
     return "{" + parts.join(", ") + "}"
   }
-  if k == "function" { let parts = []; for item in value.parameters { parts.push(text(item)) }; return "fn(" + parts.join(", ") + "): " + text(value.result) }
+  if k == "function" {
+    let parts = []; for item in value.parameters { parts.push(text(item)) }
+    let generic = ""; if value.genericParameters != undefined { let names = []; for parameter in value.genericParameters { names.push(parameter.name) }; generic = "<" + names.join(", ") + ">" }
+    return "fn" + generic + "(" + parts.join(", ") + "): " + text(value.result)
+  }
   return k
 }
 export fn union(values) {
   let result = []; let names = []
   for value in values {
     let items = [value]; if kind(value) == "union" { items = value.values }
-    for item in items { let label = text(item); if kind(item) != "never" and not names.includes(label) { names.push(label); result.push(item) } }
+    for item in items {
+      let label = text(item)
+      if kind(item) == "parameter" { label = "parameter:" + item.id }
+      if kind(item) == "enum" { label = "enum:" + item.id; if item.arguments != undefined { for argument in item.arguments { label += ":" + text(argument) } } }
+      if kind(item) != "never" and not names.includes(label) { names.push(label); result.push(item) }
+    }
   }
   if len(result) == 0 { return "never" }
   if len(result) == 1 { return result[0] }
@@ -61,10 +75,25 @@ export fn parameter(signature, index) {
 export fn assignable(from, to, invariant, depth) {
   if depth == undefined { depth = 0 }; if depth > 60 { return false }
   let a = kind(from); let b = kind(to)
-  if a == "any" or b == "any" or b == "unknown" or a == "never" { return true }
+  if a == "any" or b == "any" or b == "unknown" or a == "never" or a == "wildcard" { return true }
   if a == "union" { for item in from.values { if not assignable(item, to, invariant, depth + 1) { return false } }; return true }
   if b == "union" { for item in to.values { if assignable(from, item, invariant, depth + 1) { return true } }; return false }
+  if a == "parameter" or b == "parameter" { return a == "parameter" and b == "parameter" and from.id == to.id }
   if a != b { return b == "void" and (a == "undefined" or a == "void") }
+  if a == "enum" {
+    if from.id != to.id { return false }
+    let left = from.arguments ?? []; let right = to.arguments ?? []
+    if len(left) != len(right) { return len(left) == 0 or len(right) == 0 }
+    let index = 0
+    for item in left {
+      # An uninstantiated unit variant is safe at any specialization because
+      # it carries no value whose type depends on the wildcard parameter.
+      if not ["parameter", "wildcard"].includes(kind(item)) and not ["parameter", "wildcard"].includes(kind(right[index])) and (not assignable(item, right[index], true, depth + 1) or not assignable(right[index], item, true, depth + 1)) { return false }
+      index += 1
+    }
+    return true
+  }
+  if a == "schema" { return assignable(from.value, to.value, true, depth + 1) and assignable(to.value, from.value, true, depth + 1) }
   if a == "array" or a == "promise" { return assignable(from.value, to.value, invariant, depth + 1) and (not invariant or a == "promise" or assignable(to.value, from.value, true, depth + 1)) }
   if a == "record" {
     # Trusted library inputs can promise not to replace their data fields.
@@ -92,6 +121,87 @@ export fn callable(parameters, result, minimum, builtin) {
   let optional = []; let index = 0
   for item in parameters { optional.push(index >= minimum); index += 1 }
   return {kind: "function", parameters: parameters, optional: optional, result: result, builtin: builtin}
+}
+export fn enumType(name, id) { return {kind: "enum", name: name, id: id, variants: {}} }
+export fn typeParameter(name, id, constraint) { return {kind: "parameter", name: name, id: id, constraint: constraint ?? "unknown"} }
+export fn generic(name, parameters, template) { return {kind: "generic", name: name, parameters: parameters, template: template} }
+export fn genericParameters(value) {
+  if kind(value) == "generic" { return value.parameters }
+  if kind(value) == "enum" and value.genericParameters != undefined { return value.genericParameters }
+  return []
+}
+fn substituteValue(value, bindings, depth) {
+  if depth > 60 { return "any" }
+  let k = kind(value)
+  if k == "parameter" { let replacement = bindings[value.id]; if replacement != undefined { return replacement }; return value }
+  if k == "schema" { return {kind: "schema", value: substituteValue(value.value, bindings, depth + 1)} }
+  if k == "array" { return array(substituteValue(value.value, bindings, depth + 1)) }
+  if k == "promise" { return promise(substituteValue(value.value, bindings, depth + 1)) }
+  if k == "union" { let values = []; for item in value.values { values.push(substituteValue(item, bindings, depth + 1)) }; return union(values) }
+  if k == "record" {
+    let fields = {}
+    for name in runtime.keys(value.fields) { let field = value.fields[name]; fields[name] = {type: substituteValue(field.type, bindings, depth + 1), optional: field.optional} }
+    let result = {kind: "record", fields: fields}; if value.readonly != undefined { result.readonly = value.readonly }; return result
+  }
+  if k == "function" {
+    let parameters = []; for item in value.parameters { parameters.push(substituteValue(item, bindings, depth + 1)) }
+    let result = {kind: "function", parameters: parameters, optional: value.optional.slice(), result: substituteValue(value.result, bindings, depth + 1)}
+    if value.rest != undefined { result.rest = substituteValue(value.rest, bindings, depth + 1) }
+    if value.loose != undefined { result.loose = value.loose }
+    if value.builtin != undefined { result.builtin = value.builtin }
+    if value.inferMissingAsNever != undefined { result.inferMissingAsNever = value.inferMissingAsNever }
+    return result
+  }
+  if k == "enum" {
+    if value.arguments == undefined { return value }
+    let typeArgs = []; for argument in value.arguments { typeArgs.push(substituteValue(argument, bindings, depth + 1)) }
+    let result = {kind: "enum", name: value.name, id: value.id, variants: {}, arguments: typeArgs, genericParameters: value.genericParameters}
+    for variantName in runtime.keys(value.variants) {
+      let variant = value.variants[variantName]; let parameters = []
+      for parameter in variant.parameters { parameters.push({name: parameter.name, token: parameter.token, scope: parameter.scope, annotation: substituteValue(parameter.annotation, bindings, depth + 1)}) }
+      result.variants[variantName] = {name: variant.name, token: variant.token, parameters: parameters}
+    }
+    return result
+  }
+  return value
+}
+export fn substitute(value, bindings) { return substituteValue(value, bindings, 0) }
+export fn instantiate(value, typeArgs) {
+  let parameters = genericParameters(value); let bindings = {}; let index = 0
+  for parameter in parameters { bindings[parameter.id] = typeArgs[index]; index += 1 }
+  if kind(value) == "generic" { return substitute(value.template, bindings) }
+  return substitute(value, bindings)
+}
+fn collect(pattern, actual, bindings, depth) {
+  if depth > 60 { return }
+  let k = kind(pattern); let a = kind(actual)
+  if k == "parameter" {
+    let previous = bindings[pattern.id]
+    if previous == undefined { bindings[pattern.id] = actual }
+    else if text(previous) != text(actual) { bindings[pattern.id] = union([previous, actual]) }
+    return
+  }
+  if k == a and (k == "schema" or k == "array" or k == "promise") { collect(pattern.value, actual.value, bindings, depth + 1); return }
+  if k == "record" and a == "record" { for name in runtime.keys(pattern.fields) { if actual.fields[name] != undefined { collect(pattern.fields[name].type, actual.fields[name].type, bindings, depth + 1) } }; return }
+  if k == "function" and a == "function" { let index = 0; for item in pattern.parameters { if actual.parameters[index] != undefined { collect(item, actual.parameters[index], bindings, depth + 1) }; index += 1 }; collect(pattern.result, actual.result, bindings, depth + 1); return }
+  if k == "enum" and a == "enum" and pattern.id == actual.id and pattern.arguments != undefined and actual.arguments != undefined { let index = 0; for item in pattern.arguments { if actual.arguments[index] != undefined { collect(item, actual.arguments[index], bindings, depth + 1) }; index += 1 } }
+}
+export fn specialize(signature, actuals, explicit) {
+  let parameters = signature.genericParameters ?? []
+  if len(parameters) == 0 { return {ok: true, value: signature} }
+  if explicit != undefined and explicit != null and len(explicit) != len(parameters) { return {ok: false, count: true, expected: len(parameters), received: len(explicit)} }
+  let bindings = {}; let index = 0
+  if explicit != undefined and explicit != null { for parameter in parameters { bindings[parameter.id] = explicit[index]; index += 1 } }
+  else { index = 0; for pattern in signature.parameters { if actuals[index] != undefined { collect(pattern, actuals[index], bindings, 0) }; index += 1 } }
+  let missing = []
+  for parameter in parameters { if bindings[parameter.id] == undefined { missing.push(parameter.name) } }
+  if len(missing) > 0 and signature.inferMissingAsNever { for parameter in parameters { if bindings[parameter.id] == undefined { bindings[parameter.id] = {kind: "wildcard"} } }; missing = [] }
+  if len(missing) > 0 { return {ok: false, missing: missing} }
+  for parameter in parameters {
+    let constraint = substitute(parameter.constraint, bindings)
+    if kind(constraint) != "unknown" and not assignable(bindings[parameter.id], constraint, false) { return {ok: false, parameter: parameter, constraint: constraint, actual: bindings[parameter.id]} }
+  }
+  return {ok: true, value: substitute(signature, bindings)}
 }
 export fn record(fields, optional) {
   let result = {}

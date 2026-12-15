@@ -1,0 +1,18 @@
+use std "result" as outcome
+
+type Page<T> = {
+  items: T[],
+  next?: string
+}
+
+fn first<T>(page: Page<T>): T | undefined => page.items[0]
+
+fn label(result: outcome.Result<string, string>): string => match result {
+  outcome.Result.ok(value) => "Loaded " + value
+  outcome.Result.error(reason) => "Failed: " + reason
+}
+
+const page: Page<string> = {items: ["Samira", "Omid"]}
+const result: outcome.Result<string, string> = outcome.Result.ok(first(page) ?? "Nobody")
+
+print(label(result))

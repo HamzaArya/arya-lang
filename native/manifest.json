@@ -7,7 +7,7 @@
   "requiresNodeForPrograms": false,
   "requiresPythonForBuildOrCorePrograms": false,
   "legacyStandardModulesWithNativeImplementations": 18,
-  "publicNativeModules": 28,
+  "publicNativeModules": 29,
   "qualifiedPlatforms": [
     "darwin-arm64",
     "linux-x64",
@@ -225,8 +225,14 @@
         "bool"
       ]
     },
+    "result": {
+      "implementation": "native",
+      "release": "unreleased",
+      "members": ["Result"]
+    },
     "validate": {
       "implementation": "native",
+      "unreleasedMembers": ["tryParse"],
       "members": [
         "string",
         "number",
@@ -238,7 +244,8 @@
         "array",
         "object",
         "check",
-        "parse"
+        "parse",
+        "tryParse"
       ]
     },
     "log": {

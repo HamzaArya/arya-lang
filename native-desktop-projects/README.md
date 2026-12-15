@@ -8,7 +8,7 @@ The delivered apps use no web pages, HTTP server, WebKit, Electron, Node or Pyth
 
 All six final applications passed fresh engine tests, bundle checks and local native host/worker protocol checks. The earlier native GUI workflows remain documented; the current archive was rebuilt with the corrected compiler and verified again locally. See [final application qualification](../docs/verification/2.0.0/generation-2/application-release.md).
 
-Extract `.build/release-2.0.0/generation-2/final/arya-native-desktop-apps-2.0.0-darwin-arm64.zip` and double-click an app, or copy it to Applications. The full SDK is not needed to run it. The original [dist folder](dist) is preserved as historical output.
+Extract `.build/release-2.0.0/generation-2/final/arya-native-desktop-apps-2.0.0-darwin-arm64.zip` and double-click an app, or copy it to Applications. The full SDK is not needed to run it. The original `dist/` folder was generated local output and is not stored in Git; rebuild it from the documented source or retrieve the retained release evidence when needed.
 
 | Developer track | Application | Complete local workflows |
 | --- | --- | --- |

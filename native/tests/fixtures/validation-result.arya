@@ -1,0 +1,33 @@
+use std "validate" as v
+use std "result" as r
+use std "debug" as debug
+use std "runtime" as runtime
+
+type Row = {quantity: number}
+const schema: v.Schema<Row> = v.object({quantity: v.integer({coerce: true})})
+fn extract(result: r.Result<Row, v.ValidationIssue[]>): number => match result {
+  r.Result.ok(row) => row.quantity
+  r.Result.error(issues) => -issues.length
+}
+debug.assert(extract(v.tryParse(schema, {quantity: "4"})) == 4)
+debug.assert(extract(r.Result.ok({quantity: 7})) == 7)
+debug.assert(extract(v.tryParse(schema, {})) == -1)
+const nested = v.object({items: v.array(schema)})
+const invalid = {items: [{quantity: "bad"}]}
+const checked = v.check(nested, invalid)
+const issuesMatch = match v.tryParse(nested, invalid) {
+  r.Result.ok(_row) => false
+  r.Result.error(issues) => runtime.deepEqual(issues, checked.issues) and runtime.deepEqual(issues[0]?.path, ["items", 0, "quantity"])
+}
+debug.assert(issuesMatch)
+const optional = v.tryParse(v.optional(v.string()), undefined)
+const acceptedUndefined = match optional {
+  r.Result.ok(value) => value == undefined
+  r.Result.error(_issues) => false
+}
+debug.assert(acceptedUndefined)
+const wrong: any = {}
+let thrown = false
+try { v.tryParse<string>(wrong, "text") } catch failure { thrown = true }
+debug.assert(thrown)
+print("validation result passed")

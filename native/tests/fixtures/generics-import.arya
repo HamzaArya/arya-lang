@@ -1,0 +1,18 @@
+use arya "./generics-types.arya" as domain
+use std "debug" as debug
+
+type Local<T> = domain.Envelope<T>
+
+fn describe(result: domain.Remote<string>): string => match result {
+  domain.Remote.missing => "missing"
+  domain.Remote.value(item) => item
+}
+
+const local: Local<string> = {value: domain.choose("imported")}
+const qualified: domain.Envelope<number> = {value: domain.choose<number>(9)}
+const result: domain.Remote<string> = domain.Remote.value("remote")
+
+debug.assert(local.value == "imported")
+debug.assert(qualified.value == 9)
+debug.assert(describe(result) == "remote")
+print("generic imports passed")

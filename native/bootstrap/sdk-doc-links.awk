@@ -50,7 +50,7 @@ function link_replacement(link, middle, label, target, anchor, position, path, t
     }
     target_path = mapped(path)
     if (target_path != "") return "[" label "](" relative(target_path, sdk_dir) anchor ")"
-    if (path ~ /^(native\/|compat\/|docs\/history\/|docs\/releases\/|artifacts\/|\.build\/)/) {
+    if (path ~ /^(native\/|compat\/|docs\/|artifacts\/|\.build\/)/) {
         return label " (source checkout: `" path anchor "`)"
     }
     return link

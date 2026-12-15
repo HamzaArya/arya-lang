@@ -1,0 +1,16 @@
+use arya "./domain-modeling-types.arya" as domain
+use std "debug" as debug
+
+type Account = domain.Account
+type Result = domain.TransferResult
+
+fn status(result: Result): string => match result {
+  domain.TransferResult.queued(id) => "queued:" + id
+  domain.TransferResult.settled(id, balance) => "settled:" + id + ":" + str(balance)
+  domain.TransferResult.rejected(reason) => "rejected:" + reason
+}
+
+const account: Account = {id: "a-1", balance: 42}
+const result: Result = domain.TransferResult.settled(account.id, account.balance)
+debug.assert(status(result) == "settled:a-1:42")
+print("domain modeling imports passed")

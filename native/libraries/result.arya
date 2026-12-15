@@ -1,0 +1,4 @@
+export enum Result<T, E> {
+  ok(value: T)
+  error(reason: E)
+}

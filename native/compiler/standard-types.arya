@@ -10,6 +10,14 @@ fn array(value) { return types.array(value) }
 fn promise(value) { return types.promise(value) }
 fn either(values) { return types.union(values) }
 fn queries() { return record({rows: fnType(["string", array("any")], promise(array("unknown")), 1), one: fnType(["string", array("any")], promise("unknown"), 1), scalar: fnType(["string", array("any")], promise("unknown"), 1), execute: fnType(["string", array("any")], promise("unknown"), 1)}) }
+export fn namedType(module, name) {
+  if module == "decimal" and name == "Decimal" { return "Decimal" }
+  if (module == "validate" or module == "_validate") and name == "Schema" {
+    let parameter = types.typeParameter("T", "std:validate:Schema:T")
+    return types.generic("Schema", [parameter], {kind: "schema", value: parameter})
+  }
+  return null
+}
 export fn moduleType(name) {
   let list = array("any")
   let selector = either(["string", fnType(["any", "number"], "any")])
@@ -60,14 +68,14 @@ export fn moduleType(name) {
     return record({validateTransaction: fnType(["any", moneyOptions], summary), prepareJournal: fnType([list, moneyOptions], journals), journalBatch: fnType([list, moneyOptions, execution], journal, 2), trialBalance: fnType([list, moneyOptions], trial), financialStatements: fnType([list, list, moneyOptions], statements), prepareInvoices: fnType([list, invoiceOptions], invoices), prepareLedger: fnType([list, moneyOptions], entries), invoiceBatch: fnType([list, invoiceOptions, execution], invoice, 2), ledgerBatch: fnType([list, moneyOptions, execution], ledger, 2), backendInfo: fnType([], record({nativeAvailable: "boolean", nativeReason: either(["string", "null"]), nativeAbi: "number", platform: "string", maxRows: "number", maxAccounts: "number", maxAsyncJobs: "number"}))})
   }
   if name == "async" { return record({sleep: fnType(["number"], promise("void"), 0), each: fnType(["any", "any", "any"], promise("void"), 2), map: fnType(["any", "any", "any"], {kind: "async-iterator", value: "any"}, 2)}) }
-  if name == "validate" {
+  if name == "validate" or name == "_validate" {
     let schema = {kind: "schema", value: "any"}
     return record({string: fnType(["any"], {kind: "schema", value: "string"}, 0), number: fnType(["any"], {kind: "schema", value: "number"}, 0), integer: fnType(["any"], {kind: "schema", value: "number"}, 0), boolean: fnType(["any"], {kind: "schema", value: "boolean"}, 0), enum: fnType([list], schema, 1, "validate.enum"), optional: fnType(["any", "any"], schema, 1, "validate.optional"), nullable: fnType(["any"], schema, 1, "validate.nullable"), array: fnType(["any", "any"], schema, 1, "validate.array"), object: fnType(["any", "any"], schema, 1, "validate.object"), parse: fnType(["any", "unknown"], "any", 2, "validate.parse"), check: fnType(["any", "unknown"], "any", 2, "validate.check")})
   }
   if name == "io" { let print = fnType([], "void", 0); print.rest = list; return record({print: print, write: fnType(["any"], "void"), readLine: fnType([], either(["string", "null"])), readChunk: fnType(["number"], either(["string", "null"]))}) }
   if name == "money" {
     let options = record({currency: "string", scale: "number", rounding: "string"})
-    let value = record({amount: "any", currency: "string", scale: "number", rounding: "string", toJSON: fnType([], "any")})
+    let value = record({amount: "Decimal", currency: "string", scale: "number", rounding: "string", toJSON: fnType([], "any")})
     return record({create: fnType(["string", options], value), add: fnType([value, value], value), subtract: fnType([value, value], value), compare: fnType([value, value], "number"), format: fnType([value], "string"), toNumber: fnType([value], "number"), rescale: fnType([value, "number", "string"], value), convert: fnType([value, "string", "string", "number", "string"], value), toMinorUnits: fnType([value], "string"), fromMinorUnits: fnType(["string", options], value)})
   }
   if name == "csv" {
@@ -98,7 +106,19 @@ export fn moduleType(name) {
     return record(fields)
   }
   if name == "decimal" {
-    let values = record({parse: fnType(["string"], "any"), format: fnType(["any"], "string"), add: fnType(["any", "any"], "any"), subtract: fnType(["any", "any"], "any"), multiply: fnType(["any", "any"], "any"), remainder: fnType(["any", "any"], "any"), compare: fnType(["any", "any"], "number"), divide: fnType(["any", "any", "number", "string"], "any"), quantize: fnType(["any", "number", "string"], "any"), toNumber: fnType(["any"], "number")})
+    let decimal = "Decimal"
+    let values = record({
+      parse: fnType(["string"], decimal),
+      format: fnType([decimal], "string"),
+      add: fnType([decimal, decimal], decimal),
+      subtract: fnType([decimal, decimal], decimal),
+      multiply: fnType([decimal, decimal], decimal),
+      remainder: fnType([decimal, decimal], decimal),
+      compare: fnType([decimal, decimal], "number"),
+      divide: fnType([decimal, decimal, "number", "string"], decimal),
+      quantize: fnType([decimal, "number", "string"], decimal),
+      toNumber: fnType([decimal], "number")
+    })
     return record({from: fnType(["string"], "string"), add: fnType(["string", "string"], "string"), subtract: fnType(["string", "string"], "string"), multiply: fnType(["string", "string"], "string"), remainder: fnType(["string", "string"], "string"), compare: fnType(["string", "string"], "number"), divide: fnType(["string", "string", "number", "string"], "string"), quantize: fnType(["string", "number", "string"], "string"), toNumber: fnType(["string"], "number"), roundingModes: array("string"), values: values})
   }
   if name == "datetime" { return record({date: fnType(["string"], "string"), instant: fnType(["string"], "string"), zoned: fnType(["string", "string"], record({date: "string", time: "string", timeZone: "string"})), dateAt: fnType(["string", "string"], "string"), atOffset: fnType(["string", "string", "string"], "string"), fromDate: fnType(["any"], "string"), toDate: fnType(["string"], "any")}) }

@@ -2,6 +2,8 @@
 
 Complete [installation](installing.md) and put the intended SDK on PATH. `command -v arya` shows which compiler these commands will use. A C11 toolchain is needed for `run`, `build` and `test`; the compiled program then runs directly.
 
+To try an exact invoice before creating a project, copy the [invoice example](../native/examples/learner-review/starter.arya) to `invoice.arya`. Run `arya run invoice.arya` for a total of `59.85`, or `arya run invoice.arya -- 19.95 4` for `79.80`.
+
 ## Create, check, test and run
 
 ```sh
@@ -50,6 +52,8 @@ print(prices.total("19.95", "3"))
 ```
 
 Run `arya check main.arya`, then `arya run main.arya`. Imports stay within the entry file's project directory and reject module cycles. `export fn`, `export const` and other supported exports expose the module's public bindings. Native imports use `std`, `arya` or the explicit Python bridge; npm imports belong to the historical Node implementation.
+
+The source checkout's unreleased language candidate also supports `export type` and `export enum`; consumers use qualified contracts such as `prices.Invoice` and match imported enum variants as `prices.PaymentResult.paid(...)`. Erased generic declarations can be exported too, then applied as `prices.Page<string>` or called with inference. See the runnable [domain-modeling](../native/examples/domain-modeling.arya) and [generics](../native/examples/generics.arya) examples.
 
 ## Compose records
 

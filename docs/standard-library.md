@@ -1,6 +1,6 @@
 # Native standard library
 
-Import a module with `use std "name" as alias`. The native SDK has **28 public modules**, including all 18 modules from the retained language profile. The catalog below matches [the native manifest](../native/manifest.json). Returned client/server/schema objects provide additional methods described by their APIs; this table lists module entry points.
+Import a module with `use std "name" as alias`. The published 2.0.0 SDK has **28 public modules**. The source checkout adds `result` and `validate.tryParse`. The catalog below matches [the native manifest](../native/manifest.json). Returned client/server/schema objects provide additional methods described by their APIs; this table lists module entry points.
 
 | Task | Modules to start with |
 | --- | --- |
@@ -28,7 +28,8 @@ These modules ship with the SDK; they are not npm installations. Python, MySQL a
 | `web` | `serve`, `route`, `response`, `error`, `health`, `shutdown` |
 | `mysql` | `connect` |
 | `env` | `get`, `require`, `int`, `bool` |
-| `validate` | `string`, `number`, `integer`, `boolean`, `enum`, `optional`, `nullable`, `array`, `object`, `check`, `parse` |
+| `result` | `Result` |
+| `validate` | `string`, `number`, `integer`, `boolean`, `enum`, `optional`, `nullable`, `array`, `object`, `check`, `parse`, `tryParse` |
 | `log` | `create` |
 | `python` | `client`, `call`, `map`, `bind`, `info`, `close`, `stats` |
 | `debug` | `assert`, `inspect`, `trace` |
@@ -76,3 +77,22 @@ Logger objects expose `enabled(level)` so callers can guard expensive trace payl
 The [authentication guide](native-auth.md) documents opaque sessions, one-use challenges, TOTP/recovery replay handling, PKCE, attempt limits and native macOS biometrics/Keychain storage. Session stores and limiters are process-local. Other hosts explicitly report unavailable local authentication; passwords, sessions and MFA retain their native crypto implementation.
 
 `math.and32`, `or32`, `xor32`, `not32`, `shiftLeft32` and `shiftRight32` operate on exact unsigned 32-bit integers (0–4294967295). Shift counts are integers 0–31. Left shifts wrap to 32 bits; right shifts fill with zero. Invalid types, fractional/out-of-range operands, missing arguments and invalid shift counts throw. These explicit functions supply bit operations without adding implicit integer coercion or new source operators.
+
+
+## Validating input with Result
+
+In the source candidate, `validate.tryParse(schema, input)` returns a `result.Result<T, validate.ValidationIssue[]>`. The checker infers `T` from the schema. Each issue has a `code`, a `message`, and a `path` of field names and list indices. A mismatch produces the error variant. Configuration errors such as an invalid schema still throw. The [CSV example](../native/examples/validate-csv.arya) handles both outcomes for each row.
+
+```arya
+use std "validate" as validate
+use std "result" as result
+
+const quantity: validate.Schema<number> = validate.integer({coerce: true, min: 1})
+const checked = validate.tryParse(quantity, "3")
+print(match checked {
+  result.Result.ok(count) => str(count) + " items"
+  result.Result.error(issues) => str(issues.length) + " validation issues"
+})
+```
+
+Import `std "result"` to use the same enum for your own operations. Construct a success with `result.Result.ok(value)` or a failure with `result.Result.error(reason)`.

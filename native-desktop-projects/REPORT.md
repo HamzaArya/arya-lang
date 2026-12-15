@@ -27,7 +27,7 @@ All six applications were freshly checked, compiled and tested in [run 434751428
 
 These are macOS 26+ ARM64 applications, ad-hoc signed with no Developer ID signature or notarization. Read the [installation and signing notes](../docs/installing.md#downloaded-macos-applications). Local disk pressure was resolved by using the qualified CI SDK and a sequential remote application build; no application was abandoned. The final manual spot check does not claim to repeat every earlier GUI workflow.
 
-Follow the [README](README.md) for the final archive. The original [application folder](dist), [acceptance record](reports/acceptance.json) and [native interaction report](reports/native-gui-qa.md) remain preserved historical evidence. The remainder of this report describes that original development and the superseded local package.
+Follow the [README](README.md) for the final archive. The original `dist/` application folder was generated output and is not stored in Git; the [acceptance record](reports/acceptance.json) and [native interaction report](reports/native-gui-qa.md) remain preserved historical evidence. The remainder of this report describes that original development and the superseded local package.
 
 ## What changed from the earlier delivery
 

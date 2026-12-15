@@ -1,0 +1,46 @@
+use std "debug" as debug
+
+type Customer = {id: string, name: string}
+
+enum PaymentResult {
+  pending
+  paid(receipt: string, amount: number)
+  declined(reason: string)
+}
+
+fn customerName(customer: Customer): string => customer.name
+
+fn describe(result: PaymentResult): string => match result {
+  PaymentResult.pending => "Pending"
+  PaymentResult.paid(receipt, amount) => "Paid " + receipt + " " + str(amount)
+  PaymentResult.declined(reason) => "Declined: " + reason
+}
+
+let selections = 0
+
+fn selectPayment(): PaymentResult {
+  selections += 1
+  return PaymentResult.paid("once", 1)
+}
+
+const customer: Customer = {id: "c-1", name: "Samira"}
+const pending: PaymentResult = PaymentResult.pending
+const paid: PaymentResult = PaymentResult.paid("r-7", 19.5)
+const declined: PaymentResult = PaymentResult.declined("limit")
+
+debug.assert(customerName(customer) == "Samira")
+debug.assert(describe(pending) == "Pending")
+debug.assert(describe(paid) == "Paid r-7 19.5")
+debug.assert(describe(declined) == "Declined: limit")
+debug.assert(describe(selectPayment()) == "Paid once 1")
+debug.assert(selections == 1)
+debug.assert(paid.type == "PaymentResult")
+debug.assert(paid.tag == "paid")
+debug.assert(Object.isFrozen(PaymentResult))
+debug.assert(Object.isFrozen(paid))
+
+let mutationRejected = false
+try { paid.receipt = "changed" } catch error { mutationRejected = error.name == "TypeError" }
+debug.assert(mutationRejected)
+
+print("domain modeling: named types, immutable enums and exhaustive match passed")
