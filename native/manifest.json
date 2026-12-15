@@ -1,13 +1,13 @@
 {
   "name": "arya-native",
   "version": "2.1.0",
-  "status": "development",
+  "status": "release-candidate",
   "compiler": "Self-hosted Arya frontend, C11 ahead-of-time backend, native managed value runtime",
   "requiresNodeForCompiler": false,
   "requiresNodeForPrograms": false,
   "requiresPythonForBuildOrCorePrograms": false,
   "legacyStandardModulesWithNativeImplementations": 18,
-  "publicNativeModules": 28,
+  "publicNativeModules": 29,
   "qualifiedPlatforms": [],
   "build": {
     "core": "POSIX shell, make, C11 compiler",
@@ -30,7 +30,7 @@
     "records with shorthand fields, string computed keys and shallow record spread",
     "functions and closures",
     "relative modules with live exports and locked local and Git dependencies",
-    "inferred generic functions and module-local type aliases",
+    "generic functions, exported aliases, nominal enums and exhaustive matching",
     "if/while/for-at",
     "default/rest parameters and spread",
     "concise functions and pipelines",
@@ -222,6 +222,10 @@
         "bool"
       ]
     },
+    "result": {
+      "implementation": "native",
+      "members": ["Result"]
+    },
     "validate": {
       "implementation": "native",
       "members": [
@@ -235,7 +239,8 @@
         "array",
         "object",
         "check",
-        "parse"
+        "parse",
+        "tryParse"
       ]
     },
     "log": {
@@ -630,9 +635,9 @@
     "documentation": "docs/native-data-performance.md",
     "contracts": "docs/native-finance-data.md"
   },
-  "qualification": "qualification/2.0.0.json",
+  "qualification": "qualification/2.1.0.json",
   "distribution": "Standalone SDK contains native tooling and no .js/.cjs/.mjs/.vsix tool files. Optional browser UI/desktop content and Python interoperability retain explicit external host requirements.",
-  "previousQualification": "qualification/2.0.0-alpha.3.json",
+  "previousQualification": "qualification/2.0.0.json",
   "syntaxUpdate": {
     "since": "2.0.0-alpha.3",
     "recordShorthand": "{name} reads the existing binding",

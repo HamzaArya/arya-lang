@@ -1,5 +1,7 @@
-account,currency,amount
-Sales,USD,0.105
-Sales,USD,0.105
-"Fees, online",USD,2.345
-Large,USD,9007199254740993.005
+transaction,account,currency,debit,credit
+sale-001,Cash,USD,100.25,0
+sale-001,Sales,USD,0,100.25
+fee-001,"Fees, online",USD,25.10,0
+fee-001,Cash,USD,0,25.10
+large-001,Cash,USD,90071992547409.93,0
+large-001,Sales,USD,0,90071992547409.93

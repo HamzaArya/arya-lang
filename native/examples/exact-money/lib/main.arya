@@ -1,15 +1,28 @@
-use std "decimal" as decimal
+use std "result" as result
+use std "validate" as validate
 
-type Result<T, E> = {value: T, error?: E} | {value?: T, error: E}
+export type Posting = {account: string, debit: string, credit: string}
+export type Row = {transaction: string, account: string, currency: string, debit: string, credit: string}
 
-export fn amount(text: string): Result<string, string> {
-  try {
-    return {value: decimal.from(text)}
-  } catch error {
-    return {error: "Invalid decimal amount: " + text}
-  }
+const amount = validate.string({min: 1, max: 32})
+const row = validate.object({
+  transaction: validate.string({min: 1, max: 128, trim: true}),
+  account: validate.string({min: 1, max: 128, trim: true}),
+  currency: validate.enum(["USD"]),
+  debit: amount,
+  credit: amount
+})
+
+export fn parse(fields: string[]): result.Result<Row, validate.ValidationIssue[]> {
+  return validate.tryParse(row, {transaction: fields[0], account: fields[1],
+    currency: fields[2], debit: fields[3], credit: fields[4]})
 }
 
-export fn add<T>(bucket: {value: T}, amount: T, combine: fn(T, T): T): T {
-  return combine(bucket.value, amount)
+export fn validAmount(value: string): boolean {
+  const parts = value.split(".")
+  const whole = parts[0] ?? ""
+  const fraction = parts[1]
+  if whole == "" or len(parts) > 2 or (fraction != undefined and (fraction == "" or len(fraction) > 2)) { return false }
+  for digit in whole + (fraction ?? "") { if not "0123456789".includes(digit) { return false } }
+  return true
 }

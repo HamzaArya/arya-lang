@@ -1,10 +1,7 @@
-# Monetary inputs remain strings; rounding is explicit.
 use std "decimal" as decimal
 
-fn orderTotal(price: string, quantity: string): string {
-  return decimal.quantize(decimal.multiply(price, quantity), 2, "half-even")
-}
-
-let price: string = args[0] ?? "19.95"
-let quantity: string = args[1] ?? "3"
-print("Total: " + orderTotal(price, quantity))
+const price = decimal.values.parse(args[0] ?? "19.95")
+const quantity = decimal.values.parse(args[1] ?? "3")
+const subtotal = decimal.values.multiply(price, quantity)
+const total = decimal.values.quantize(subtotal, 2, "half-even")
+print("Total: " + decimal.values.format(total))

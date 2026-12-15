@@ -67,6 +67,18 @@ jobs:
         with:
           name: native-sdk-${{ matrix.os }}
           path: artifacts/arya-native-*.tar.gz*
+      - name: Build macOS bundled and portable editor packages
+        if: runner.os == 'macOS'
+        run: |
+          version=$(cat native/VERSION)
+          sh native/bootstrap/editor-package.sh --output "artifacts/arya-language-$version-darwin-arm64.vsix"
+          sh native/bootstrap/editor-package.sh --mode portable --output "artifacts/arya-language-$version-portable.vsix"
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: native-editor-macos-arm64
+          path: artifacts/*.vsix
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -89,7 +101,7 @@ jobs:
           install-dir: 'C:\cygwin'
           packages: >-
             gcc-core gcc-g++ make perl libcrypt-devel libiconv-devel
-            pkg-config zip unzip diffutils patch tar gzip bzip2 xz coreutils python3
+            pkg-config zip unzip diffutils patch tar gzip bzip2 xz coreutils python3 git
       - name: Validate bootstrap reuse inputs
         shell: C:\cygwin\bin\bash.exe --noprofile --norc -o igncr -eo pipefail '{0}'
         run: |

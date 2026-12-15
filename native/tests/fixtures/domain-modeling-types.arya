@@ -1,0 +1,7 @@
+export type Account = {id: string, balance: number}
+
+export enum TransferResult {
+  queued(id: string)
+  settled(id: string, balance: number)
+  rejected(reason: string)
+}

@@ -3,10 +3,11 @@
   "dependencies": {
     "report": {
       "spec": {
-        "path": "lib",
-        "entry": "main.arya"
+        "path": "./lib",
+        "entry": "main.arya",
+        "version": "1.0.0"
       },
-      "digest": "dae24932038b74702743ca072d465569ea06d7bd",
+      "digest": "6bec52d7ec53e75806a2986a7228bb1a4a27919a",
       "dependencies": {}
     }
   }

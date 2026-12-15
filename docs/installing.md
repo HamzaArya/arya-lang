@@ -1,9 +1,9 @@
-# Install Arya 2.0.0
+# Install Arya 2.1.0
 
 Arya's native SDK contains the compiler, standard libraries and application
 build tools. A compiled application runs directly without installing Arya or
 Node. Choose the archive for the destination OS and architecture from the
-[versioned release](https://github.com/HamzaArya/arya-lang/releases/tag/v2.0.0).
+[versioned release](https://github.com/HamzaArya/arya-lang/releases/tag/v2.1.0).
 The [portfolio downloads page](https://hamzaarya.com/downloads/arya/) groups the
 published SDKs, VSIX packages, source and native applications by platform and
 shows their checksums.
@@ -17,7 +17,7 @@ shows their checksums.
 
 ## Platform qualification
 
-The 2.0.0 version identifies this release line. It does not establish that every
+The 2.1.0 version identifies this release line. It does not establish that every
 platform or OS version has passed testing. Check the release's qualification
 record, archive checksum and SDK `BUILD-INFO.txt` for the actual binary.
 
@@ -33,7 +33,7 @@ record, archive checksum and SDK `BUILD-INFO.txt` for the actual binary.
 These workflows build on the target platform. They do not supply cross-compilation,
 universal binaries or WebAssembly. The minimum OS version must come from the
 published binary and its qualification record; older alpha binaries' minimum
-versions do not describe newly built 2.0.0 artifacts.
+versions do not describe newly built 2.1.0 artifacts.
 
 ## Install a macOS or Linux SDK
 
@@ -54,10 +54,10 @@ folder. On Linux, substitute the exact Linux archive name and use
 `sha256sum -c` if `shasum` is unavailable.
 
 ```sh
-shasum -a 256 -c arya-native-2.0.0-darwin-arm64.tar.gz.sha256
+shasum -a 256 -c arya-native-2.1.0-darwin-arm64.tar.gz.sha256
 mkdir arya-sdk-extract
-tar -xzf arya-native-2.0.0-darwin-arm64.tar.gz -C arya-sdk-extract
-cd arya-sdk-extract/arya-native-2.0.0-darwin-arm64
+tar -xzf arya-native-2.1.0-darwin-arm64.tar.gz -C arya-sdk-extract
+cd arya-sdk-extract/arya-native-2.1.0-darwin-arm64
 sh ./install.sh .
 "$HOME/.local/bin/arya" --version
 ```
@@ -95,10 +95,10 @@ another installation route. No system-wide Gatekeeper setting is changed.
 Verify the source archive before extraction:
 
 ```sh
-shasum -a 256 -c arya-native-2.0.0-source.tar.gz.sha256
+shasum -a 256 -c arya-native-2.1.0-source.tar.gz.sha256
 mkdir arya-source-work
-tar -xzf arya-native-2.0.0-source.tar.gz -C arya-source-work
-cd arya-source-work/arya-native-2.0.0-source
+tar -xzf arya-native-2.1.0-source.tar.gz -C arya-source-work
+cd arya-source-work/arya-native-2.1.0-source
 make native-sdk
 ./bin/arya --version
 export PATH="$PWD/.build/independent:$PATH"
@@ -209,7 +209,7 @@ It does not provide the native Windows target described above.
 
 ## Install the VS Code extension
 
-Use **Extensions → Install from VSIX** and select the published 2.0.0 package.
+Use **Extensions → Install from VSIX** and select the published 2.1.0 package.
 The stable package's preview flag is false. A platform package includes its
 matching native SDK; the portable package contains editor transport and assets
 only. The editor host runs the transport JavaScript, while Arya analysis and
@@ -231,9 +231,9 @@ From a full repository checkout, package either form without npm:
 
 ```sh
 make native-editor
-sh native/bootstrap/editor-package.sh --mode portable --output /absolute/path/arya-language-2.0.0-portable.vsix
+sh native/bootstrap/editor-package.sh --mode portable --output /absolute/path/arya-language-2.1.0-portable.vsix
 # Or package a separately staged SDK of the matching source version:
-sh native/bootstrap/editor-package.sh --sdk /absolute/path/sdk --output /absolute/path/arya-language-2.0.0-platform.vsix
+sh native/bootstrap/editor-package.sh --sdk /absolute/path/sdk --output /absolute/path/arya-language-2.1.0-platform.vsix
 ```
 
 The default platform package is `.build/independent/share/editor/arya-language.vsix`.
@@ -243,7 +243,7 @@ Any compatible LSP client can instead start `arya lsp --stdio` directly.
 
 ## Downloaded macOS applications
 
-The two 2.0.0 application collections contain twelve standalone AppKit apps for
+The two 2.1.0 application collections contain twelve standalone AppKit apps for
 Apple Silicon macOS 26 or later. Extract the ZIP, then open an app or copy it to
 Applications. Running them does not require the Arya SDK, Node or Python. The
 SDK's macOS 15 minimum does not lower these application bundles' macOS 26 minimum.
@@ -254,7 +254,7 @@ app on first launch. Verify the archive against the official release checksum;
 see [Apple's guidance for safely opening apps](https://support.apple.com/en-us/102445)
 for the operating system's per-app review flow. The release does not install a
 system-wide Gatekeeper exception. Ad-hoc signature checks detect bundle changes
-but do not authenticate the publisher. [Application qualification](verification/2.0.0/application-release.md)
+but do not authenticate the publisher. [Application qualification](releases/2.1.0.md)
 records exact archive hashes and the tested scope.
 
 ## Move applications, upgrade, or remove

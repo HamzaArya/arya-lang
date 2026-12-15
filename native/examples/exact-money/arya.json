@@ -1,8 +1,8 @@
 {
-  "name": "exact-money-report",
+  "name": "exact-money",
   "entry": "main.arya",
   "target": "native",
   "dependencies": {
-    "report": { "path": "lib" }
+    "report": {"path": "./lib", "version": "1.0.0"}
   }
 }

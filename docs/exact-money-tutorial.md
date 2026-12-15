@@ -1,34 +1,51 @@
-# Build an exact-money report
+# Import a journal and produce a trial balance
 
-Build a native CLI that reads a journal from standard input and prints a JSON report. The project uses the CSV, decimal and money modules from the SDK and locks a local helper package in `arya.lock`.
+Use Arya 2.1.0 or later to turn a CSV journal into an exact trial balance. The
+example uses a local package for row validation, checks each transaction for
+balanced postings, and prints the report as JSON.
 
 ## Run the sample
 
-Open the [example project](../native/examples/exact-money/arya.json) directory with Arya 2.1.0, Git and a C11 toolchain available on your PATH. In a source checkout it is `native/examples/exact-money`. In a packaged SDK it is `examples/exact-money`.
+Open the [example project](../native/examples/exact-money/arya.json) directory
+with Arya, Git and a C11 toolchain available on PATH. It is
+`native/examples/exact-money` in a source checkout and `examples/exact-money`
+in an installed SDK. Copy the project to a writable directory first if you
+installed it in a shared location.
 
 ```sh
 arya deps sync
 arya check main.arya
 arya build main.arya -o ./money-report --release
 ./money-report < journal.csv
+./money-report < journal.csv | diff -u trial-balance.expected.json -
 ```
 
-```json
-{"currency":"USD","scale":2,"rounding":"half-even","rows":4,"accounts":[{"account":"Sales","total":"0.21"},{"account":"Fees, online","total":"2.34"},{"account":"Large","total":"9007199254740993.00"}]}
-```
+The [sample journal](../native/examples/exact-money/journal.csv) includes a fee
+with a quoted account name and an amount whose minor-unit value exceeds
+binary64's safe integer range. Its [expected report](../native/examples/exact-money/trial-balance.expected.json)
+has six postings, with exact debit and credit totals of `90071992547510.18` USD.
 
-## Read and validate the input
+## Follow an import
 
-The [main module](../native/examples/exact-money/main.arya) feeds bounded chunks from stdin into `csv.each`. The decoder handles quoted fields such as `"Fees, online"` and preserves amounts as strings. The consumer checks the header and validates the account, currency and amount of every record before the report is printed.
+1. [The CLI](../native/examples/exact-money/main.arya) reads bounded chunks from
+   standard input and checks the header and column count.
+2. [The local package](../native/examples/exact-money/lib/main.arya) uses
+   `validate.tryParse` to check each row. The CLI matches both outcomes and
+   reports bad fields with their CSV record number. A quoted multiline field
+   counts as one record.
+3. The importer groups rows by transaction ID. Accounting rejects imbalanced
+   transactions and reports their first record. Amounts must be nonnegative
+   decimal text with at most two fractional digits. The trial balance retains
+   exact decimal strings and is printed only after the entire journal passes.
 
-The [local helper](../native/examples/exact-money/lib/main.arya) validates each amount with `decimal.from` and returns a typed `Result<string, string>`. Its generic `add` function carries the amount type through the accumulator and the callback.
+Change one currency to EUR or one debit to `1.005` and run the executable
+again. It exits with a record-specific error and no JSON report. Changing only
+one side of a transaction produces an imbalance error.
 
-## Add exactly, then round
+## Share the project
 
-The example accepts USD and sets scale 2 with half-even rounding explicitly. Each account accumulates exact decimal strings with `decimal.add`. The final call to `money.create` applies the rounding policy once to each account total. Two sales of `0.105` therefore produce `0.21`. Rounding each input first would produce `0.20`, which is a different accounting policy.
-
-The large amount in the sample exceeds binary64's safe integer range. Its total is emitted as decimal text so a downstream JSON parser can preserve every digit. To see validation in action, change one currency to EUR or one amount to `oops` and rerun the executable. It reports the record and exits before printing a report.
-
-## Share a reproducible checkout
-
-Commit the manifest, lockfile and local helper alongside the app. A teammate runs `arya deps sync` after checkout to verify the helper against the lockfile. Run `arya deps update` after intentionally changing a dependency, then commit the new lockfile with the change. The same workflow applies to [Git dependencies](project-dependencies.md).
+Commit the manifest, lockfile and package source alongside the app. A teammate
+can run `arya deps sync` offline to verify a local package against its pinned
+version and content fingerprint. Run `arya deps update` after an intentional
+package change, then commit the updated lockfile. See [project dependencies](project-dependencies.md)
+for local packages, locked Git commits and cache behavior.

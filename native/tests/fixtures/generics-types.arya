@@ -1,0 +1,8 @@
+export type Envelope<T> = {value: T}
+
+export enum Remote<T> {
+  missing
+  value(item: T)
+}
+
+export fn choose<T>(value: T): T => value

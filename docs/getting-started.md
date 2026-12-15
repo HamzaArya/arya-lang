@@ -2,6 +2,8 @@
 
 Complete [installation](installing.md) and put the intended SDK on PATH. `command -v arya` shows which compiler these commands will use. A C11 toolchain is needed for `run`, `build` and `test`; the compiled program then runs directly.
 
+To try an exact invoice before creating a project, copy the [invoice example](../native/examples/learner-review/starter.arya) to `invoice.arya`. Run `arya run invoice.arya` for a total of `59.85`, or `arya run invoice.arya -- 19.95 4` for `79.80`.
+
 ## Create, check, test and run
 
 ```sh
@@ -51,6 +53,8 @@ print(prices.total("19.95", "3"))
 
 Run `arya check main.arya`, then `arya run main.arya`. Imports stay within the entry file's project directory and reject module cycles. `export fn`, `export const` and other supported exports expose the module's public bindings. Native imports use `std`, `arya` or the explicit Python bridge; npm imports belong to the historical Node implementation.
 
+Arya 2.1.0 supports `export type` and `export enum`; consumers use qualified contracts such as `prices.Invoice` and match imported enum variants as `prices.PaymentResult.paid(...)`. Erased generic declarations can be exported too, then applied as `prices.Page<string>` or called with inference. See the runnable [domain-modeling](../native/examples/domain-modeling.arya) and [generics](../native/examples/generics.arya) examples.
+
 ## Compose records
 
 The 2.0.0 SDK supports shorthand fields, string computed keys and record spread:
@@ -94,4 +98,4 @@ For direct native software, run `arya create my-desktop --template native-gui`, 
 
 Network starters handle shutdown signals. Browser content can include HTML, CSS and JavaScript; the Arya compiler and native server do not execute through Node. Desktop has additional macOS requirements, and the native HTTP server is not a complete TLS deployment solution.
 
-Read [the language reference](arya-language.md) for syntax and types, [the native profile](native-profile.md) for compatibility and resource limits, and [the SDK guide](native-sdk.md) for editors and deployment. The runnable [journal report](../native/examples/journal-report.arya) and [security/debugging guide](native-security-debugging.md) show larger examples.
+Read [the language reference](arya-language.md) for syntax and types, [the native profile](native-profile.md) for compatibility and resource limits, and [the SDK guide](native-sdk.md) for editors and deployment. For packages and validated CSV input, follow the [2.1.0 journal importer](exact-money-tutorial.md). The runnable [journal report](../native/examples/journal-report.arya) and [security/debugging guide](native-security-debugging.md) show larger examples.

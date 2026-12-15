@@ -20,7 +20,7 @@ export fn rootFor(directory) {
   }
 }
 
-fn configuration(root, snapshot) {
+fn readManifest(root, snapshot) {
   let filename = path.join(root, manifest)
   let text = undefined
   if snapshot != undefined { text = snapshot[filename] }
@@ -28,7 +28,12 @@ fn configuration(root, snapshot) {
   if text == undefined { return {} }
   let value = runtime.jsonParse(text)
   if not runtime.isRecord(value) { throw "Expected an object in " + filename }
-  let deps = value.dependencies ?? {}
+  return value
+}
+
+fn configuration(root, snapshot) {
+  let filename = path.join(root, manifest)
+  let deps = readManifest(root, snapshot).dependencies ?? {}
   if not runtime.isRecord(deps) { throw "Expected a dependencies object in " + filename }
   return deps
 }
@@ -49,18 +54,20 @@ fn relativeFile(value) {
 
 fn specFor(name, item) {
   if not validCharacters(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") or not runtime.isRecord(item) { throw "Invalid dependency: " + name }
-  for key in runtime.keys(item) { if not ["path", "git", "ref", "entry"].includes(key) { throw "Unknown dependency option " + key + " for " + name } }
+  for key in runtime.keys(item) { if not ["path", "git", "ref", "entry", "version"].includes(key) { throw "Unknown dependency option " + key + " for " + name } }
+  let pin = item.version
+  if pin != undefined and (not validCharacters(pin, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.-+") or len(pin) > 100) { throw "Invalid exact package version for " + name }
   let entry = item.entry ?? "main.arya"
   if not relativeFile(entry) or not entry.endsWith(".arya") { throw "Invalid dependency entry: " + name }
   if item.path != undefined and item.git == undefined and item.ref == undefined {
     let location = item.path
     if runtime.kind(location) != "string" or location == "" or location.startsWith("/") or location.includes("\\") or location.includes(":") { throw "Use a relative path for dependency " + name }
-    return {path: location, entry: entry}
+    let spec = {path: location, entry: entry}; if pin != undefined { spec.version = pin }; return spec
   }
   if item.path != undefined or runtime.kind(item.git) != "string" or not (item.git.startsWith("https://") or item.git.startsWith("ssh://") or item.git.startsWith("file:///")) { throw "Use a local path or an HTTPS, SSH or file Git URL for " + name }
   let ref = item.ref ?? "HEAD"
   if not validCharacters(ref, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./-") or ref.startsWith("-") { throw "Invalid Git ref for " + name }
-  return {git: item.git, ref: ref, entry: entry}
+  let spec = {git: item.git, ref: ref, entry: entry}; if pin != undefined { spec.version = pin }; return spec
 }
 
 fn git(values) {
@@ -175,6 +182,7 @@ fn walk(root, saved, options, active, count, snapshot, gitRoot) {
     if spec.git != undefined { boundary = real }
     if boundary != undefined and not within(boundary, real) { throw "Local dependency escapes its Git checkout: " + name }
     let captured = fingerprint(real, options.workspace)
+    if spec.version != undefined and spec.version != readManifest(real, captured.sources).version { throw "Dependency " + name + " must declare version " + spec.version + " in its arya.json." }
     count.units += captured.units
     if count.units > 16777216 { throw "Dependency graph exceeds 16 MiB of source." }
     if previous != null and captured.digest != previous.digest { throw "Dependency sources changed: " + name + ". Update local dependencies with arya deps update, or restore the locked Git checkout." }

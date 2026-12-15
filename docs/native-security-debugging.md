@@ -24,7 +24,7 @@ an explicit data snapshot first.
 
 `validate.check(schema, value)` returns `{ok: true, value}` or `{ok: false, issues}`.
 `validate.parse` returns the validated copy or throws `ARYA_VALIDATION`, with the
-same issues. Diagnostics are capped at 32 issues and nesting at 64 levels.
+same issues. In Arya 2.1.0, `validate.tryParse` returns those outcomes as a typed enum for exhaustive matching. See [validating input with Result](standard-library.md#validating-input-with-result). Diagnostics are capped at 32 issues and nesting at 64 levels.
 Optional/default schemas validate their defaults. Ordinary numeric schemas use
 finite binary64 values; exact monetary text must subsequently pass the decimal
 or accounting library's domain checks.

@@ -1,6 +1,16 @@
 # Gradual structural checking with branch state, mutable aliases and call effects.
 use arya "./type-model.arya" as types
 use std "runtime" as runtime
+export fn decimalMismatch(actual, node, moduleName) {
+  let message = "Expected a parsed decimal (Decimal), received " + types.text(actual) + ". "
+  let digits = null
+  if node.kind == "literal" and node.token.kind == "number" { digits = node.token.text }
+  if node.kind == "unary" and node.operator == "-" and node.value.token.kind == "number" { digits = "-" + node.value.token.text }
+  if digits != null and len(digits) <= 1024 and not digits.toLowerCase().includes("e") {
+    return message + "Use " + moduleName + ".values.parse(\"" + digits + "\")."
+  }
+  return message + "Parse the original decimal text with " + moduleName + ".values.parse."
+}
 export fn check(ast, hooks) {
   let state = []; let returns = []; let current = null; let checked = []; let effectSerial = 0
   fn error(token, message) { hooks.fail(token, message, "ARYA_TYPE") }
@@ -14,7 +24,11 @@ export fn check(ast, hooks) {
     while index >= 0 { if state[index].binding == binding { state[index] = {binding: binding, type: type}; return }; index -= 1 }
     state.push({binding: binding, type: type})
   }
-  fn compatible(actual, expected, node) { if not types.assignable(actual, expected, not hooks.fresh(node)) { error(node.token, "Type mismatch: expected " + types.text(expected) + ", received " + types.text(actual) + ".") } }
+  fn compatible(actual, expected, node) {
+    if types.assignable(actual, expected, not hooks.fresh(node)) { return }
+    if types.kind(expected) == "Decimal" { error(node.token, decimalMismatch(actual, node, hooks.decimalName)) }
+    error(node.token, "Type mismatch: expected " + types.text(expected) + ", received " + types.text(actual) + ".")
+  }
   fn remember(node, value) { node.checkedType = value; return value }
   fn join(left, right) {
     let result = []; let names = []
@@ -96,6 +110,8 @@ export fn check(ast, hooks) {
     if node.kind == "binary" { return expressionEffects(node.left) or expressionEffects(node.right) }
     if node.kind == "unary" { return node.operator == "await" or expressionEffects(node.value) }
     if node.kind == "object" { for field in node.fields { if field.spread or expressionEffects(field.computed) or expressionEffects(field.value) { return true } }; return false }
+    if node.kind == "freeze" { return expressionEffects(node.value) }
+    if node.kind == "match" { if expressionEffects(node.subject) { return true }; for arm in node.arms { if expressionEffects(arm.value) { return true } }; return false }
     if node.kind == "list" { for item in node.items { if expressionEffects(item) { return true } }; return false }
     if node.kind == "chain" { return true }
     if node.kind == "view" { return viewEffects(node.children) }
@@ -118,10 +134,17 @@ export fn check(ast, hooks) {
     }
     return false
   }
-  fn invoke(signature, callArguments, values, token) {
+  fn invoke(signature, callArguments, values, token, typeArguments) {
     let kind = types.kind(signature)
     if kind == "any" { invalidate(); return "any" }
     if kind != "function" { error(token, "Cannot call " + types.text(signature) + "; a function is required.") }
+    let specialized = types.specialize(signature, values, typeArguments)
+    if not specialized.ok {
+      if specialized.count { error(token, "Generic call expects " + str(specialized.expected) + " type argument(s), received " + str(specialized.received) + ".") }
+      if specialized.missing != undefined { error(token, "Cannot infer type argument(s) " + specialized.missing.join(", ") + "; provide them explicitly.") }
+      error(token, "Type argument for " + specialized.parameter.name + " must satisfy " + types.text(specialized.constraint) + "; received " + types.text(specialized.actual) + ".")
+    }
+    signature = specialized.value
     let expanded = []; let index = 0; let guaranteed = 0; let spreading = false
     for argument in callArguments {
       let actual = values[index]; index += 1
@@ -131,17 +154,6 @@ export fn check(ast, hooks) {
       else { expanded.push({node: argument, type: actual, spread: false}); guaranteed += 1 }
     }
     if not signature.loose and (guaranteed < types.required(signature) or not spreading and signature.rest == undefined and guaranteed > len(signature.parameters)) { error(token, "Typed call has an incompatible argument count; spread arrays do not guarantee required values.") }
-    if signature.generic != undefined {
-      if spreading { error(token, "A generic call needs statically positioned arguments.") }
-      let bindings = {}; let position = 0
-      for argument in expanded {
-        let parameter = types.parameter(signature, position)
-        if parameter != undefined { types.inferVariables(parameter, argument.type, bindings, signature.generic) }
-        position += 1
-      }
-      for id in signature.generic { if bindings[id] == undefined { bindings[id] = "unknown" } }
-      signature = types.substitute(signature, bindings)
-    }
     index = 0; let uncertain = false
     for argument in expanded {
       if argument.spread { uncertain = true }
@@ -177,7 +189,7 @@ export fn check(ast, hooks) {
   }
   fn assigned(contract, actual) {
     if types.kind(contract) == "any" or types.kind(contract) == "unknown" { return contract }
-    if types.kind(contract) == "record" or types.kind(contract) == "array" { return contract }
+    if types.kind(contract) == "record" or types.kind(contract) == "array" or types.kind(contract) == "enum" { return contract }
     if types.kind(contract) == "union" { let result = []; for option in contract.values { if types.assignable(actual, option, false) { result.push(option) } }; if len(result) > 0 { return types.union(result) } }
     return actual
   }
@@ -220,6 +232,26 @@ export fn check(ast, hooks) {
     let value = "any"
     if node.kind == "name" { if hooks.global(node) { value = hooks.infer(node) } else { value = read(hooks.lookup(node)) } }
     else if node.kind == "literal" { value = hooks.infer(node) }
+    else if node.kind == "freeze" { value = expression(node.value) }
+    else if node.kind == "match" {
+      let subject = expression(node.subject)
+      if types.kind(subject) != "enum" { error(node.token, "Match requires an enum value, received " + types.text(subject) + ".") }
+      let before = state.slice(); let outcomes = []; let states = []; let seen = []
+      for arm in node.arms {
+        if types.kind(arm.enumType) != "enum" or arm.enumType.id != subject.id { error(arm.token, "Match pattern belongs to " + types.text(arm.enumType) + ", not " + types.text(subject) + ".") }
+        let variant = subject.variants[arm.variant]
+        if variant == undefined { error(arm.token, "Enum " + subject.name + " has no variant '" + arm.variant + "'.") }
+        if seen.includes(arm.variant) { error(arm.token, "Duplicate match variant '" + arm.variant + "'.") }; seen.push(arm.variant)
+        if len(arm.bindings) != len(variant.parameters) { error(arm.token, "Variant " + subject.name + "." + arm.variant + " expects " + str(len(variant.parameters)) + " payload binding(s).") }
+        arm.variantType = variant; state = before.slice(); let index = 0
+        for b in arm.bindings { b.annotation = variant.parameters[index].annotation; b.inferredType = b.annotation; write(b, b.annotation); index += 1 }
+        outcomes.push(expression(arm.value)); states.push(state)
+      }
+      let missing = []; for variant in runtime.keys(subject.variants) { if not seen.includes(variant) { missing.push(subject.name + "." + variant) } }
+      if len(missing) > 0 { error(node.token, "Match is not exhaustive; add " + missing.join(", ") + ".") }
+      state = states[0]; for branch in states.slice(1) { state = join(state, branch) }
+      value = types.union(outcomes)
+    }
     else if node.kind == "function" { value = functionCheck(node) }
     else if node.kind == "view" { view(node.children); value = "string" }
     else if node.kind == "list" { let items = []; for item in node.items { let type = expression(item); if item.kind == "spread" and types.kind(type) == "array" { type = type.value }; items.push(type) }; value = types.array(types.union(items)) }
@@ -265,7 +297,7 @@ export fn check(ast, hooks) {
       if node.kind == "pipe" { values.push(expression(node.value)); callArguments.push(node.value) }
       let signature = expression(node.callee)
       for argument in node.arguments { values.push(expression(argument)); callArguments.push(argument) }
-      value = invoke(signature, callArguments, values, node.token)
+      value = invoke(signature, callArguments, values, node.token, node.typeArguments)
       if node.kind == "pipe" and node.awaited { value = types.awaited(value) }
     } else if node.kind == "chain" {
       value = expression(node.base); let optional = false
@@ -274,7 +306,7 @@ export fn check(ast, hooks) {
         # A skipped optional path cannot restore captured refinements: the
         # taken path may have invoked a getter. Ordinary locals are unchanged.
         if step.kind == "member" { expression(step.key); value = readMember(value, step.key, step.token) }
-        else { let values = []; for argument in step.arguments { values.push(expression(argument)) }; value = invoke(value, step.arguments, values, step.token) }
+        else { let values = []; for argument in step.arguments { values.push(expression(argument)) }; value = invoke(value, step.arguments, values, step.token, step.typeArguments) }
       }
       if optional { value = types.union([value, "undefined"]) }
     }
@@ -287,6 +319,8 @@ export fn check(ast, hooks) {
     for item in block.statements {
       if not continuing { break }
       if item.kind == "function" { functionCheck(item.value) }
+      else if item.kind == "type" { }
+      else if item.kind == "enum" { expression(item.value); write(item.binding, item.binding.inferredType) }
       else if item.kind == "declaration" {
         let value = expression(item.value); let contract = item.binding.annotation
         if contract != null { compatible(value, contract, item.value); write(item.binding, assigned(contract, value)) }
@@ -332,7 +366,7 @@ export fn check(ast, hooks) {
       } else if item.kind == "return" {
         let value = expression(item.value)
         if current != null and current.async and types.kind(value) == "promise" { value = value.value }
-        if current != null and current.returnType != null { compatible(value, current.returnType, item.value ?? item) }
+        if current != null and current.returnType != null and not current.enumConstructor { compatible(value, current.returnType, item.value ?? item) }
         returns.push(value); continuing = false
       } else if item.kind == "throw" { expression(item.value); continuing = false }
       else if item.kind == "break" or item.kind == "continue" { continuing = false }

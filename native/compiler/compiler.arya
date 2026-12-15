@@ -217,26 +217,55 @@ fn annotation(p) {
   typeCheckEnabled = true
   return typeExpression(p, 0)
 }
-fn typeParameters(p) {
-  let identifiers = []
-  if not match(p, "<") { return identifiers }
-  typeCheckEnabled = true
+fn copyNamedType(target, source, display) {
+  target.kind = types.kind(source); target.aliasName = display
+  if source.additional != undefined { target.additional = source.additional }
+  if source.value != undefined { target.value = source.value }
+  if source.values != undefined { target.values = source.values }
+  if source.fields != undefined { target.fields = source.fields }
+  if source.parameters != undefined { target.parameters = source.parameters; target.optional = source.optional; target.result = source.result; target.rest = source.rest; target.loose = source.loose }
+  if source.template != undefined { target.template = source.template; target.name = source.name }
+  if source.variants != undefined { target.variants = source.variants; target.name = source.name; target.id = source.id; target.arguments = source.arguments; target.genericParameters = source.genericParameters }
+  return target
+}
+fn beginTypeParameters(p) {
+  let result = {parameters: [], previous: []}
+  if not match(p, "<") { return result }
+  lines(p)
   while true {
     let token = name(p)
-    if len(identifiers) >= 16 or p.typeVariables[token.text] != undefined or p.aliases[token.text] != undefined or has(["Promise", "number", "string", "boolean", "undefined", "unknown", "any", "never"], token.text) { fail(token, "Invalid or shadowed type parameter.") }
-    let id = token.filename + ":" + str(token.start)
-    p.typeVariables[token.text] = {kind: "variable", id: id, name: token.text}
-    identifiers.push(id)
-    if not match(p, ",") { break }
+    if len(result.parameters) >= 16 { fail(token, "A declaration supports at most 16 type parameters.") }
+    for parameter in result.parameters { if parameter.name == token.text { fail(token, "Duplicate type parameter '" + token.text + "'.") } }
+    let old = p.types[token.text]
+    let parameter = {kind: "parameter", name: token.text, id: currentFile + ":type-parameter:" + str(token.start), constraint: "unknown"}
+    p.types[token.text] = parameter; result.previous.push({name: token.text, value: old}); result.parameters.push(parameter)
+    if match(p, ":") { parameter.constraint = typeExpression(p, 0) }
+    lines(p); if not match(p, ",") { break }; lines(p)
   }
   expect(p, ">")
-  return identifiers
+  return result
 }
-fn copyTypeVariables(p) {
-  let old = p.typeVariables
-  p.typeVariables = {}
-  for key in runtime.keys(old) { p.typeVariables[key] = old[key] }
-  return old
+fn endTypeParameters(p, parameters) { for previous in parameters.previous { p.types[previous.name] = previous.value } }
+fn readTypeArguments(p) {
+  typeCheckEnabled = true
+  let values = []; expect(p, "<"); lines(p)
+  if is(p, ">") { fail(current(p), "Generic type arguments cannot be empty.") }
+  while true { values.push(typeExpression(p, 0)); lines(p); if not match(p, ",") { break }; lines(p) }
+  expect(p, ">"); return values
+}
+fn specializeType(value, typeArgs, token, display) {
+  let parameters = types.genericParameters(value)
+  if len(parameters) == 0 { fail(token, "Type " + display + " does not accept type arguments.") }
+  let signature = {kind: "function", parameters: [], optional: [], result: value, genericParameters: parameters}
+  let specialized = types.specialize(signature, [], typeArgs)
+  if not specialized.ok {
+    if specialized.count { fail(token, "Generic type " + display + " expects " + str(specialized.expected) + " type argument(s), received " + str(specialized.received) + ".") }
+    fail(token, "Type argument for " + specialized.parameter.name + " must satisfy " + types.text(specialized.constraint) + "; received " + types.text(specialized.actual) + ".")
+  }
+  let instantiated = types.instantiate(value, typeArgs)
+  if not types.bounded(instantiated) { fail(token, "Expanded type exceeds the type size limit.", "ARYA_TYPE") }
+  let result = {}; copyNamedType(result, instantiated, display + "<" + typeArgs.map(fn(argument) { return types.text(argument) }).join(", ") + ">")
+  return result
 }
 fn typeExpression(p, depth) {
   if depth > 30 { fail(current(p), "Type annotation is nested too deeply.") }
@@ -257,23 +286,36 @@ fn typeExpression(p, depth) {
     if not is(p, ")") { while true { parameters.push(typeExpression(p, depth + 1)); lines(p); if not match(p, ",") { break } } }
     expect(p, ")"); expect(p, ":"); value = types.callable(parameters, typeExpression(p, depth + 1))
   } else {
-    let token = take(p)
+    let token = take(p); let display = token.text
     if token.text == "Promise" { expect(p, "<"); value = types.promise(typeExpression(p, depth + 1)); expect(p, ">") }
     else if has(["number", "string", "boolean", "null", "undefined", "void", "unknown", "any", "never"], token.text) { value = token.text }
-    else if token.kind == "word" and p.typeVariables[token.text] != undefined { value = p.typeVariables[token.text] }
-    else if token.kind == "word" and p.aliases[token.text] != undefined {
-      let alias = p.aliases[token.text]; let actualTypes = []
-      if match(p, "<") {
-        while true { actualTypes.push(typeExpression(p, depth + 1)); if not match(p, ",") { break } }
-        expect(p, ">")
+    else if token.kind == "word" and p.types[token.text] != undefined { value = p.types[token.text] }
+    else if token.kind == "word" and match(p, ".") {
+      let member = name(p); display += "." + member.text
+      let imported = binding({kind: "name", token: token, name: token.text, scope: p.scope})
+      if imported.kind != "import" or imported.imported.bridge == "python" { fail(token, "Qualified types require an Arya or standard module import.") }
+      if imported.imported.bridge == "std" { value = standard_types.namedType(imported.imported.specifier, member.text) }
+      if value == null {
+        value = {kind: "pending", aliasName: display, importBinding: imported, typeName: member.text, token: member}
+        p.typeReferences.push(value)
       }
-      if len(actualTypes) != len(alias.parameters) { fail(token, "Wrong number of type arguments for " + token.text + ".") }
-      let bindings = {}; let index = 0
-      for id in alias.parameters { bindings[id] = actualTypes[index]; index += 1 }
-      value = types.substitute(alias.value, bindings)
-      if not types.bounded(value) { fail(token, "Expanded type alias exceeds the type size limit.", "ARYA_TYPE") }
     }
-    else { fail(token, "Unknown or unsupported type: " + token.text + ".") }
+    else { fail(token, "Unknown type '" + token.text + "'; declare it with type or enum before use.") }
+    if token.text != "Promise" and match(p, "<") {
+      p.at -= 1; let typeArgs = readTypeArguments(p)
+      if value.aliasName != undefined { display = value.aliasName }
+      if types.kind(value) == "pending" {
+        value.genericTarget = true
+        let application = {kind: "pending", aliasName: display, target: value, arguments: typeArgs, token: token}
+        p.typeApplications.push(application); value = application
+      } else {
+        let specialized = specializeType(value, typeArgs, token, display)
+        if types.kind(specialized) == "pending" {
+          let application = {kind: "pending", aliasName: display, target: value, arguments: typeArgs, token: token}
+          p.typeApplications.push(application); value = application
+        } else { value = specialized }
+      }
+    } else if token.text != "Promise" and len(types.genericParameters(value)) > 0 { fail(token, "Generic type " + types.text(value) + " requires type arguments.") }
   }
   while match(p, "[") { expect(p, "]"); value = types.array(value) }
   if match(p, "|") { value = types.union([value, typeExpression(p, depth + 1)]) }
@@ -291,6 +333,7 @@ fn nativeGlobal(node) {
 }
 fn freshValue(node) {
   if node == null { return true }
+  if node.kind == "freeze" { return freshValue(node.value) }
   if node.kind == "object" { for field in node.fields { if field.spread or not freshValue(field.value) { return false } }; return true }
   if node.kind == "list" { for item in node.items { if not freshValue(item) { return false } }; return true }
   return node.kind == "literal" or node.kind == "function"
@@ -303,10 +346,18 @@ fn bindingType(b) {
   if b.inferredType != undefined { return b.inferredType }
   if b.kind == "import" {
     if b.imported.bridge == "python" { return "unknown" }
-    if b.imported.bridge == "std" { return standard_types.moduleType(b.imported.specifier) }
+    if b.imported.bridge == "std" and b.imported.specifier != "result" {
+      let contract = standard_types.moduleType(b.imported.specifier)
+      if b.imported.specifier == "validate" and b.imported.unit != undefined {
+        for item in b.imported.unit.ast.statements {
+          if item.exported and item.kind == "function" { types.recordField(contract, item.binding.name, bindingType(item.binding)) }
+        }
+      }
+      return contract
+    }
     if b.imported.unit == undefined { return "unknown" }
     let fields = {}
-    for item in b.imported.unit.ast.statements { if item.exported { fields[item.binding.name] = bindingType(item.binding) } }
+    for item in b.imported.unit.ast.statements { if item.exported and item.binding != undefined { fields[item.binding.name] = bindingType(item.binding) } }
     return types.record(fields)
   }
   if b.declarationValue != undefined { return inferred(b.declarationValue) }
@@ -341,7 +392,8 @@ fn functionType(node) {
   if node.rest != null { parameters.push(node.rest.annotation ?? types.array("any")); optional.push(false) }
   let loose = node.returnType == null; for parameter in node.params { if parameter.annotation != null { loose = false } }; if node.rest != null and node.rest.annotation != null { loose = false }
   let signature = {kind: "function", parameters: parameters, optional: optional, result: "any", loose: loose}
-  if len(node.typeParameters) > 0 { signature.generic = node.typeParameters }
+  if node.typeParameters != undefined and len(node.typeParameters) > 0 { signature.genericParameters = node.typeParameters }
+  if node.enumConstructor { signature.inferMissingAsNever = true }
   if node.rest != null { signature.rest = parameters[len(parameters) - 1] }
   node.signature = signature
   let result = node.returnType
@@ -353,12 +405,22 @@ fn functionType(node) {
 }
 fn memberType(base, key, token) {
   let kind = types.kind(base)
+  if kind == "parameter" {
+    if types.kind(base.constraint) == "unknown" { if typeCheckEnabled { fail(token, "Type parameter " + base.name + " has no member contract; add a constraint.") }; return "any" }
+    return memberType(base.constraint, key, token)
+  }
   if kind == "any" { return "any" }
   if kind == "unknown" { if typeCheckEnabled { fail(token, "Unknown external value: validate it before reading members.") }; return "any" }
   if types.nullable(base) { if typeCheckEnabled { fail(token, "Handle null or undefined before reading this value.") }; return "any" }
   if kind == "union" { let values = []; for item in base.values { values.push(memberType(item, key, token)) }; return types.union(values) }
   if key.kind == "literal" and (key.type == "string" or key.token.kind == "string") {
     let name = key.value
+    if kind == "Decimal" {
+      if name == "toJSON" { return types.callable(["string"], "string", 0) }
+      if typeCheckEnabled { fail(token, "Parsed decimals are opaque. Use the decimal.values operations.") }
+      return "any"
+    }
+    if kind == "enum" and (name == "type" or name == "tag") { return "string" }
     if kind == "record" { let field = base.fields[name]; if field == undefined { if base.additional != undefined { return types.union([base.additional, "undefined"]) }; if typeCheckEnabled { fail(token, "Record has no field '" + name + "'.") }; return "any" }; if field.optional { return types.union([field.type, "undefined"]) }; return field.type }
     if (kind == "string" or kind == "array") and name == "length" { return "number" }
     if kind == "string" {
@@ -399,6 +461,8 @@ fn computedRecordKey(node) {
   return undefined
 }
 fn inferValue(node) {
+  if node.kind == "freeze" { return inferred(node.value) }
+  if node.kind == "match" { let values = []; for arm in node.arms { values.push(inferred(arm.value)) }; return types.union(values) }
   if node.kind == "view" { return "string" }
   if node.kind == "literal" {
     if node.token.kind == "number" { return "number" }
@@ -437,15 +501,23 @@ fn inferValue(node) {
   if node.kind == "member" { return memberType(inferred(node.object), node.key, node.token) }
   if node.kind == "chain" {
     let value = inferred(node.base); let optional = false
-    for step in node.steps { if step.optional { value = types.present(value); optional = true }; if step.kind == "member" { value = memberType(value, step.key, step.token) } else { if types.kind(value) == "function" { value = value.result } else { value = "any" } } }
+    for step in node.steps {
+      if step.optional { value = types.present(value); optional = true }
+      if step.kind == "member" { value = memberType(value, step.key, step.token) }
+      else if types.kind(value) == "function" { let actuals = []; for argument in step.arguments { actuals.push(inferred(argument)) }; let specialized = types.specialize(value, actuals, step.typeArguments); if specialized.ok { value = specialized.value.result } else { value = "any" } }
+      else { value = "any" }
+    }
     if optional { value = types.union([value, "undefined"]) }; return value
   }
   if node.kind == "call" or node.kind == "pipe" {
     let signature = inferred(node.callee)
     if types.kind(signature) == "function" {
-      let result = signature.result
       let callValues = node.arguments
       if node.kind == "pipe" { callValues = [node.value]; for item in node.arguments { callValues.push(item) } }
+      let actuals = []; for item in callValues { actuals.push(inferred(item)) }
+      let specialized = types.specialize(signature, actuals, node.typeArguments)
+      if specialized.ok { signature = specialized.value }
+      let result = signature.result
       if signature.builtin != undefined and signature.builtin != null and signature.builtin.slice(0, 5) == "list." and len(callValues) > 0 {
         let input = inferred(callValues[0]); let method = signature.builtin.slice(5)
         if types.kind(input) == "array" {
@@ -478,10 +550,9 @@ fn checkAnnotation(type, value, token) {
   let actual = inferred(value)
   if not types.assignable(actual, type, not freshValue(value)) { fail(token, "Type mismatch: expected " + types.text(type) + ", received " + types.text(actual) + ".") }
 }
-fn functionValue(p, token, asynchronous) {
+fn functionValue(p, token, asynchronous, typeParameters) {
   if asynchronous == undefined { asynchronous = false }
-  let previousTypes = copyTypeVariables(p)
-  let generics = typeParameters(p)
+  if typeParameters == undefined { typeParameters = [] }
   expect(p, "("); lines(p)
   let previousAsync = p.asyncAllowed
   p.asyncAllowed = false
@@ -527,8 +598,7 @@ fn functionValue(p, token, asynchronous) {
   p.functions -= 1; p.loops = loops; p.asyncAllowed = previousAsync
   s.start = token.start; s.end = body.scope.end ?? p.tokens[p.at - 1].end
   if resultType != null and not has(["void", "any", "unknown"], types.kind(resultType)) and not terminates(body) { fail(token, "Function may return undefined; return a value on every continuing path.", "ARYA_TYPE") }
-  p.typeVariables = previousTypes
-  let node = {kind: "function", typeParameters: generics, async: asynchronous, token: token, params: params, defaults: defaults, rest: rest, returnType: resultType, parameterScope: s, concise: concise, body: body}
+  let node = {kind: "function", async: asynchronous, token: token, params: params, defaults: defaults, rest: rest, returnType: resultType, parameterScope: s, concise: concise, body: body, typeParameters: typeParameters}
   s.functionNode = node
   return node
 }
@@ -545,11 +615,98 @@ fn argsList(p, close) {
   }
   expect(p, close); return items
 }
+fn genericCallAhead(p) {
+  if not is(p, "<") { return false }
+  let at = p.at; let depth = 0
+  while at < p.tokens.length {
+    let token = p.tokens[at]
+    if token.text == "<" { depth += 1 }
+    else if token.text == ">" { depth -= 1; if depth == 0 { at += 1; while p.tokens[at].kind == "newline" { at += 1 }; return p.tokens[at].text == "(" } }
+    else if token.kind == "eof" { return false }
+    at += 1
+  }
+  return false
+}
+fn enumRecord(token, enumType, variant, parameters) {
+  let fields = [
+    {key: "type", token: token, value: {kind: "literal", token: token, type: "string", value: enumType.name}},
+    {key: "tag", token: token, value: {kind: "literal", token: token, type: "string", value: variant}}
+  ]
+  for parameter in parameters { fields.push({key: parameter.name, token: parameter.token, value: {kind: "name", token: parameter.token, name: parameter.name, scope: parameter.scope}}) }
+  return {kind: "freeze", token: token, value: {kind: "object", token: token, fields: fields}}
+}
+fn enumConstructor(p, token, enumType, variant) {
+  let previous = p.scope; let parameters = []; let parameterScope = scope(previous); p.scope = parameterScope
+  expect(p, "("); lines(p)
+  if not is(p, ")") {
+    while true {
+      let parameter = declare(p, name(p), "parameter")
+      if parameter.name == "type" or parameter.name == "tag" { fail(parameter.token, "Enum payload fields cannot be named type or tag.") }
+      parameter.annotation = annotation(p)
+      if parameter.annotation == null { fail(parameter.token, "Enum payload fields require a type annotation.") }
+      parameters.push(parameter); lines(p)
+      if not match(p, ",") { break }
+      lines(p)
+    }
+  }
+  expect(p, ")"); p.scope = previous
+  let returned = enumRecord(token, enumType, variant, parameters)
+  let bodyScope = scope(parameterScope)
+  let body = {scope: bodyScope, statements: [{kind: "return", token: token, value: returned}]}
+  parameterScope.start = token.start; parameterScope.end = current(p).start
+  bodyScope.start = token.start; bodyScope.end = current(p).start
+  let node = {kind: "function", async: false, token: token, params: parameters, defaults: [], rest: null, returnType: enumType, parameterScope: parameterScope, concise: true, body: body, displayName: enumType.name + "." + variant, enumConstructor: true}
+  for _parameter in parameters { node.defaults.push(null) }
+  parameterScope.functionNode = node
+  return {node: node, parameters: parameters}
+}
+fn matchValue(p, token) {
+  typeCheckEnabled = true
+  let subject = expression(p, 0); lines(p); expect(p, "{"); separators(p)
+  let arms = []; let seen = []
+  while not is(p, "}") {
+    if current(p).kind == "eof" { fail(current(p), "Expected '}' to close match.") }
+    let first = name(p); expect(p, "."); let second = name(p); let third = null
+    if match(p, ".") { third = name(p) }
+    let namespace = binding({kind: "name", token: first, name: first.text, scope: p.scope})
+    let enumType = null; let enumName = first.text; let variant = second.text
+    if third == null {
+      if namespace.enumType == undefined { fail(first, "Match patterns require an enum namespace.") }
+      enumType = namespace.enumType
+    } else {
+      if namespace.kind != "import" or namespace.imported.bridge == "python" { fail(first, "Qualified enum patterns require an Arya or standard module import.") }
+      enumName = second.text; variant = third.text
+      enumType = {kind: "pending", aliasName: first.text + "." + second.text, importBinding: namespace, typeName: second.text, token: second}
+      enumType.genericPattern = true
+      p.typeReferences.push(enumType)
+    }
+    let key = enumName + "." + variant
+    if seen.includes(key) { fail(third ?? second, "Duplicate match variant '" + key + "'.") }
+    seen.push(key)
+    let previous = p.scope; let armScope = scope(previous); p.scope = armScope; let bindings = []
+    if match(p, "(") {
+      lines(p)
+      if not is(p, ")") {
+        while true { bindings.push(declare(p, name(p), "match")); lines(p); if not match(p, ",") { break }; lines(p) }
+      }
+      expect(p, ")")
+    }
+    expect(p, "=>"); lines(p); let value = expression(p, 0); p.scope = previous
+    armScope.start = first.start; armScope.end = p.tokens[p.at - 1].end
+    arms.push({token: first, enumType: enumType, enumName: enumName, variant: variant, bindings: bindings, scope: armScope, value: value})
+    if match(p, ",") { separators(p) } else { separators(p) }
+  }
+  expect(p, "}")
+  if len(arms) == 0 { fail(token, "Match requires at least one variant.") }
+  return {kind: "match", token: token, subject: subject, arms: arms}
+}
 fn readViewExpression(p) { return expression(p, 0) }
 fn primary(p) {
   let token = current(p)
+  let after = p.tokens[p.at + 1]
+  if is(p, "match") and after.text != "(" and (after.kind == "word" or after.kind == "string" or after.kind == "number" or after.text == "[") { take(p); return matchValue(p, token) }
   if is(p, "view") and p.tokens[p.at + 1].kind == "symbol" and p.tokens[p.at + 1].text == "{" { take(p); let value = views.parse(p, readViewExpression, fail); return {kind: "view", token: token, children: value.children, html: value.html} }
-  if match(p, "async") { expect(p, "fn"); return functionValue(p, token, true) }
+  if match(p, "async") { expect(p, "fn"); let generic = beginTypeParameters(p); let result = functionValue(p, token, true, generic.parameters); endTypeParameters(p, generic); return result }
   if match(p, "new") {
     let value = primary(p)
     while true {
@@ -587,7 +744,7 @@ fn primary(p) {
     }
     expect(p, "}"); return {kind: "object", token: token, fields: fields}
   }
-  if match(p, "fn") { return functionValue(p, token) }
+  if match(p, "fn") { let generic = beginTypeParameters(p); let result = functionValue(p, token, false, generic.parameters); endTypeParameters(p, generic); return result }
   if token.kind == "string" or token.kind == "number" { take(p); return {kind: "literal", token: token, value: token.value} }
   if match(p, "true") { return {kind: "literal", token: token, value: true} }
   if match(p, "false") { return {kind: "literal", token: token, value: false} }
@@ -621,7 +778,8 @@ fn unary(p) {
     let token = current(p)
     let optional = match(p, "?.")
     let step = null
-    if match(p, "(") { step = {kind: "call", token: token, optional: optional, arguments: argsList(p, ")")} }
+    if not optional and genericCallAhead(p) { let typeArguments = readTypeArguments(p); expect(p, "("); step = {kind: "call", token: token, optional: false, arguments: argsList(p, ")"), typeArguments: typeArguments} }
+    else if match(p, "(") { step = {kind: "call", token: token, optional: optional, arguments: argsList(p, ")")} }
     else if not optional and match(p, ".") {
       let key = take(p); if key.kind != "word" { fail(key, "Expected a property name.") }
       step = {kind: "member", token: key, optional: false, key: {kind: "literal", token: key, type: "string", value: key.text}}
@@ -635,7 +793,7 @@ fn unary(p) {
     if optional or chaining {
       if not chaining { value = {kind: "chain", token: step.token, base: value, steps: []}; chaining = true }
       value.steps.push(step)
-    } else if step.kind == "call" { value = {kind: "call", token: value.token, callee: value, arguments: step.arguments} }
+    } else if step.kind == "call" { value = {kind: "call", token: value.token, callee: value, arguments: step.arguments, typeArguments: step.typeArguments} }
     else { value = {kind: "member", token: step.token, object: value, key: step.key} }
   }
   return value
@@ -658,7 +816,7 @@ fn expression(p, minimum) {
       let right = unary(p)
       let callee = right; let pipelineArgs = []
       if right.kind == "call" { callee = right.callee; pipelineArgs = right.arguments }
-      left = {kind: "pipe", awaited: awaited, token: right.token, value: left, callee: callee, arguments: pipelineArgs}
+      left = {kind: "pipe", awaited: awaited, token: right.token, value: left, callee: callee, arguments: pipelineArgs, typeArguments: right.typeArguments}
     }
   }
   p.depth -= 1; return left
@@ -696,20 +854,54 @@ fn terminates(body) { return not completions(body).includes("normal") }
 fn statement(p) {
   let token = current(p)
   let exported = match(p, "export")
-  if exported and (p.scope.parent != null or not has(["let", "const", "fn", "async"], current(p).text)) { fail(token, "Export a top-level declaration.") }
-  if is(p, "type") and p.tokens[p.at + 1].kind == "word" {
+  if exported and (p.scope.parent != null or not has(["let", "const", "fn", "async", "type", "enum"], current(p).text)) { fail(token, "Export a top-level declaration.") }
+  if is(p, "type") and p.tokens[p.at + 1].kind == "word" and (p.tokens[p.at + 2].text == "=" or p.tokens[p.at + 2].text == "<") {
     take(p)
-    let alias = name(p)
-    if p.scope.parent != null { fail(alias, "Type aliases must be top level.") }
-    if p.aliases[alias.text] != undefined or has(["Promise", "number", "string", "boolean", "undefined", "unknown", "any", "never"], alias.text) { fail(alias, "Duplicate or reserved type alias.") }
-    let previousTypes = copyTypeVariables(p)
-    let parameters = typeParameters(p)
-    expect(p, "="); lines(p)
-    let value = typeExpression(p, 0)
+    typeCheckEnabled = true
+    if p.scope.parent != null { fail(token, "Named types must be declared at module scope.") }
+    let typeToken = name(p)
+    if p.types[typeToken.text] != undefined { fail(typeToken, "Duplicate type '" + typeToken.text + "'.") }
+    let generic = beginTypeParameters(p)
+    expect(p, "="); lines(p); let source = typeExpression(p, 0); let value = {}
+    if len(generic.parameters) > 0 { value = types.generic(typeToken.text, generic.parameters, source) }
+    else { copyNamedType(value, source, typeToken.text); if types.kind(source) == "pending" { p.typeCopies.push({target: value, source: source, display: typeToken.text}) } }
+    endTypeParameters(p, generic)
+    p.types[typeToken.text] = value; ending(p)
+    return {kind: "type", token: token, typeToken: typeToken, typeName: typeToken.text, typeValue: value, exported: exported}
+  }
+  if match(p, "enum") {
+    typeCheckEnabled = true
+    if p.scope.parent != null { fail(token, "Enums must be declared at module scope.") }
+    let enumToken = name(p)
+    if p.types[enumToken.text] != undefined { fail(enumToken, "Duplicate type '" + enumToken.text + "'.") }
+    let generic = beginTypeParameters(p)
+    let enumType = types.enumType(enumToken.text, currentFile + ":" + str(enumToken.start))
+    if len(generic.parameters) > 0 { enumType.genericParameters = generic.parameters; enumType.arguments = generic.parameters }
+    p.types[enumToken.text] = enumType
+    let b = declare(p, enumToken, "enum"); b.enumType = enumType
+    lines(p); expect(p, "{"); separators(p)
+    let fields = []; let namespaceTypes = {}
+    while not is(p, "}") {
+      if current(p).kind == "eof" { fail(current(p), "Expected '}' to close enum.") }
+      let variantToken = name(p); let variant = variantToken.text
+      if enumType.variants[variant] != undefined { fail(variantToken, "Duplicate enum variant '" + variant + "'.") }
+      let parameters = []; let value = null
+      if is(p, "(") {
+        let constructor = enumConstructor(p, variantToken, enumType, variant); parameters = constructor.parameters; value = constructor.node; value.typeParameters = generic.parameters
+        let signature = types.callable(parameters.map(fn(parameter) { return parameter.annotation }), enumType); signature.genericParameters = generic.parameters; signature.inferMissingAsNever = true; namespaceTypes[variant] = signature
+      }
+      else { value = enumRecord(variantToken, enumType, variant, []); namespaceTypes[variant] = enumType }
+      enumType.variants[variant] = {name: variant, token: variantToken, parameters: parameters}
+      fields.push({key: variant, token: variantToken, value: value})
+      if match(p, ",") { separators(p) } else { separators(p) }
+    }
+    expect(p, "}")
+    if len(fields) == 0 { fail(enumToken, "Enum requires at least one variant.") }
+    let value = {kind: "freeze", token: enumToken, value: {kind: "object", token: enumToken, fields: fields}}
+    b.declarationValue = value; b.inferredType = types.record(namespaceTypes)
+    endTypeParameters(p, generic)
     ending(p)
-    p.typeVariables = previousTypes
-    p.aliases[alias.text] = {parameters: parameters, value: value}
-    return {kind: "type-alias", token: token}
+    return {kind: "enum", token: token, binding: b, value: value, enumType: enumType, typeToken: enumToken, typeName: enumToken.text, typeValue: enumType, exported: exported}
   }
   if is(p, "let") or is(p, "const") {
     let kind = take(p).text
@@ -724,7 +916,8 @@ fn statement(p) {
   if is(p, "fn") or is(p, "async") {
     let asynchronous = match(p, "async"); expect(p, "fn")
     let b = declare(p, name(p), "function")
-    let value = functionValue(p, token, asynchronous); b.functionValue = value; value.displayName = b.name
+    let generic = beginTypeParameters(p)
+    let value = functionValue(p, token, asynchronous, generic.parameters); endTypeParameters(p, generic); b.functionValue = value; value.displayName = b.name
     if value.concise { ending(p) }
     return {kind: "function", token: token, binding: b, value: value, exported: exported}
   }
@@ -734,7 +927,7 @@ fn statement(p) {
     if not has(["std", "arya", "python"], bridge.text) { fail(bridge, "Native imports use std, arya or an explicit python bridge.") }
     let module = take(p)
     if module.kind != "string" or module.text == "" { fail(module, "Expected a library path.") }
-    if bridge.text == "std" and not has(["io", "fs", "math", "process", "path", "runtime", "decimal", "json", "list", "env", "datetime", "validate", "debug", "log", "async", "security", "auth", "_auth", "testing", "web", "_http", "mysql", "_mysql", "python", "_python", "ui", "_path", "desktop", "gui", "accounting", "_accounting", "money", "finance", "csv", "_csv"], module.text) { fail(module, "Unknown standard library.") }
+    if bridge.text == "std" and not has(["io", "fs", "math", "process", "path", "runtime", "decimal", "json", "list", "env", "datetime", "validate", "_validate", "result", "debug", "log", "async", "security", "auth", "_auth", "testing", "web", "_http", "mysql", "_mysql", "python", "_python", "ui", "_path", "desktop", "gui", "accounting", "_accounting", "money", "finance", "csv", "_csv"], module.text) { fail(module, "Unknown standard library.") }
     if bridge.text == "arya" and not module.text.startsWith("dep:") and ((module.text.slice(0, 2) != "./" and module.text.slice(0, 3) != "../") or module.text.slice(-5) != ".arya" or module.text.includes("\\")) { fail(module, "Use a relative path ending in .arya.") }
     expect(p, "as"); let b = declare(p, name(p), "import"); b.annotation = annotation(p); ending(p)
     let imported = {kind: "import", token: token, bridge: bridge.text, specifier: module.text, binding: b}
@@ -811,14 +1004,14 @@ fn parse(source, filename) { return parseMode(source, filename, false) }
 fn parseMode(source, filename, recover) {
   if len(source) > 4194304 { throw "Source exceeds 4 MiB." }
   currentFile = filename
-  let p = {tokens: tokenize(source), at: 0, scope: scope(null), loops: 0, functions: 0, asyncAllowed: true, depth: 0, typeVariables: {}, aliases: {}}
+  let p = {tokens: tokenize(source), at: 0, scope: scope(null), loops: 0, functions: 0, asyncAllowed: true, depth: 0, types: {}, typeReferences: [], typeCopies: [], typeApplications: []}
   for token in p.tokens { token.filename = filename }
   let fake = {text: "", line: 0, column: 0, start: 0}
   for builtin in ["print", "len", "str", "number", "range", "args"] {
     fake = {text: builtin, line: 0, column: 0, start: 0}
     declare(p, fake, "builtin")
   }
-  let result = {scope: p.scope, statements: [], filename: filename, tokens: p.tokens, diagnostics: []}
+  let result = {scope: p.scope, statements: [], filename: filename, tokens: p.tokens, diagnostics: [], types: p.types, typeReferences: p.typeReferences, typeCopies: p.typeCopies, typeApplications: p.typeApplications}
   p.scope.start = 0; p.scope.end = len(source)
   separators(p)
   while current(p).kind != "eof" {
@@ -835,13 +1028,29 @@ fn parseMode(source, filename, recover) {
         at += 1
         if at >= p.at and braces <= 0 and (token.kind == "newline" or token.text == ";") { break }
       }
-      p.at = at; p.scope = result.scope; p.typeVariables = {}; p.loops = 0; p.functions = 0; p.asyncAllowed = true; p.depth = 0; separators(p)
+      p.at = at; p.scope = result.scope; p.types = {}; p.loops = 0; p.functions = 0; p.asyncAllowed = true; p.depth = 0; separators(p)
     }
   }
   return result
 }
 let loaded = []
 let sourceBytes = 0
+fn exportedType(unit, name) {
+  for item in unit.ast.statements { if item.exported and item.typeName != undefined and item.typeName == name { return item.typeValue } }
+  return null
+}
+fn resolveTypeReferences(unit) {
+  for reference in unit.ast.typeReferences {
+    let imported = reference.importBinding.imported
+    if imported.unit == undefined { fail(reference.token, "Module does not export type '" + reference.typeName + "'.") }
+    let source = exportedType(imported.unit, reference.typeName)
+    if source == null { fail(reference.token, "Module does not export type '" + reference.typeName + "'.") }
+    copyNamedType(reference, source, reference.aliasName)
+    if len(types.genericParameters(reference)) > 0 and not reference.genericTarget and not reference.genericPattern { fail(reference.token, "Generic type " + types.text(reference) + " requires type arguments.") }
+  }
+  for application in unit.ast.typeApplications { copyNamedType(application, specializeType(application.target, application.arguments, application.token, application.aliasName), application.aliasName + "<" + application.arguments.map(fn(argument) { return types.text(argument) }).join(", ") + ">") }
+  for copy in unit.ast.typeCopies { copyNamedType(copy.target, copy.source, copy.display) }
+}
 fn load(filename, active, packageScope) {
   if sourceOverlay[filename] == undefined { filename = path.realPath(filename) }
   let inProject = projectRoot == "/" or filename == projectRoot or filename.slice(0, len(projectRoot) + 1) == projectRoot + "/"
@@ -862,9 +1071,12 @@ fn load(filename, active, packageScope) {
   if source == undefined { source = fs.readTextSync(filename) }
   sourceBytes += len(source)
   if sourceBytes > 16777216 { throw "Project exceeds 16 MiB." }
+  let checkingBeforeLibrary = typeCheckEnabled
   let unit = {filename: filename, source: source, ast: parseMode(source, filename, analysisRecover), id: len(loaded)}
+  if inStandard { typeCheckEnabled = checkingBeforeLibrary }
   loaded.push(unit); active.push(filename)
   for s in unit.ast.statements {
+    if s.kind == "import" and s.bridge == "std" and s.specifier == "decimal" { unit.decimalName = s.binding.name }
     if s.kind == "import" and s.bridge == "std" and s.specifier == "security" { needsCrypto = true }
     if s.kind == "import" and s.bridge == "std" and has(["auth", "_auth"], s.specifier) { needsAuth = true; needsCrypto = true }
     if s.kind == "import" and s.bridge == "std" and s.specifier == "desktop" { needsDesktop = true }
@@ -873,7 +1085,7 @@ fn load(filename, active, packageScope) {
     if s.kind == "import" and s.bridge == "std" and s.specifier == "_http" { needsHTTP = true }
     if s.kind == "import" and s.bridge == "std" and s.specifier == "_mysql" { needsMySQL = true }
     if s.kind == "import" and (s.bridge == "python" or s.bridge == "std" and s.specifier == "_python") { needsPython = true }
-    if s.kind == "import" and s.bridge == "std" and has(["testing", "web", "mysql", "python", "ui", "path", "accounting", "money", "finance", "csv", "auth"], s.specifier) { s.unit = load(path.join(standardDirectory, s.specifier + ".arya"), active) }
+    if s.kind == "import" and s.bridge == "std" and has(["testing", "web", "mysql", "python", "ui", "path", "accounting", "money", "finance", "csv", "auth", "validate", "result"], s.specifier) { s.unit = load(path.join(standardDirectory, s.specifier + ".arya"), active) }
     if s.kind == "import" and s.bridge == "arya" {
       if s.specifier.startsWith("dep:") {
         let name = s.specifier.slice(4)
@@ -889,6 +1101,7 @@ fn load(filename, active, packageScope) {
       }
     }
   }
+  resolveTypeReferences(unit)
   active.pop(); units.push(unit); return unit
 }
 fn emit(e, text) { e.lines.push(text) }
@@ -1056,7 +1269,7 @@ fn checkMemberExport(object, key, token) {
     let b = binding(object)
     if b.kind == "import" and b.imported.bridge == "arya" {
       let found = false
-      for item in b.imported.unit.ast.statements { if (item.kind == "declaration" or item.kind == "function") and item.exported and item.binding.name == key.value { found = true } }
+      for item in b.imported.unit.ast.statements { if (item.kind == "declaration" or item.kind == "function" or item.kind == "enum") and item.exported and item.binding.name == key.value { found = true } }
       if not found { fail(token, "Module does not export '" + key.value + "'.") }
     }
   }
@@ -1125,6 +1338,27 @@ fn fixedNumberArgument(node) {
 }
 fn expr(e, node, env) {
   location(e, node.token)
+  if node.kind == "freeze" { let value = expr(e, node.value, env); emit(e, value + ".p->scope=-2;"); return value }
+  if node.kind == "match" {
+    let subject = expr(e, node.subject, env)
+    let enumName = temp(e, "aget(" + subject + "," + literalString(e, "type") + ")")
+    let tag = temp(e, "aget(" + subject + "," + literalString(e, "tag") + ")")
+    let result = temporary(e); let first = true
+    for arm in node.arms {
+      let prefix = "else "; if first { prefix = ""; first = false }
+      emit(e, prefix + "if(akey(" + enumName + "," + quote(arm.enumType.name) + ")&&akey(" + tag + "," + quote(arm.variant) + ")){")
+      let local = enterScope(e, env, arm.scope)
+      let index = 0
+      for b in arm.bindings {
+        let field = arm.variantType.parameters[index]
+        let value = temp(e, "aget(" + subject + "," + literalString(e, field.name) + ")")
+        temp(e, writeBinding(e, local, b, value, 1)); index += 1
+      }
+      let value = expr(e, arm.value, local); emit(e, result + "=" + value + ";}")
+    }
+    emit(e, "else{afail(\"TypeError\",\"Invalid enum value in exhaustive match.\");goto " + e.error + ";}")
+    return result
+  }
   if node.kind == "view" { let children = temp(e, "alist(0,NULL)"); for child in node.children { let value = emitViewNode(e, child, env); temp(e, "aappend_value(" + children + "," + value + ")") }; let document = 0; if node.html { document = 1 }; return temp(e, "ahtml_children(" + children + "," + str(document) + ")") }
   if node.kind == "literal" {
     if node.token.kind == "string" or node.type == "string" { return literalString(e, node.value) }
@@ -1245,7 +1479,7 @@ fn expr(e, node, env) {
   if node.kind == "function" {
     let id = makeFunction(e.unit, node)
     let constructor = "afunction"; if node.async { constructor = "aasyncfunction" }
-    return temp(e, constructor + "(" + id + "," + env + ",\"anonymous\")")
+    return temp(e, constructor + "(" + id + "," + env + "," + quote(node.displayName ?? "anonymous") + ")")
   }
   if node.kind == "new" {
     let callee = expr(e, node.callee, env)
@@ -1363,14 +1597,14 @@ fn emitFinalizers(e, minimum) {
 fn emitStatement(e, s, env) {
   location(e, s.token)
   if s.kind == "function" { return }
-  if s.kind == "type-alias" { return }
-  if s.kind == "declaration" { checkAnnotation(s.binding.annotation, s.value, s.token); if typeCheckEnabled and s.binding.annotation == null { s.binding.inferredType = inferred(s.value) }; let value = expr(e, s.value, env); temp(e, writeBinding(e, env, s.binding, value, 1)); return }
+  if s.kind == "type" { return }
+  if s.kind == "declaration" or s.kind == "enum" { checkAnnotation(s.binding.annotation, s.value, s.token); if typeCheckEnabled and s.binding.annotation == null and s.kind == "declaration" { s.binding.inferredType = inferred(s.value) }; let value = expr(e, s.value, env); temp(e, writeBinding(e, env, s.binding, value, 1)); return }
   if s.kind == "expression" { expr(e, s.value, env); return }
   if s.kind == "import" {
     let value = ""
     if s.bridge == "python" { let module = literalString(e, s.specifier); let sourceDir = literalString(e, path.dirname(e.unit.filename)); value = temp(e, "apython_import(" + module + "," + sourceDir + ")"); temp(e, writeBinding(e, env, s.binding, value, 1)); return }
     if s.bridge == "std" and s.unit == undefined { value = temp(e, "astd(" + quote(s.specifier) + ")") }
-    else { value = "ans[" + str(s.unit.id) + "]"; if s.bridge == "std" and has(["ui", "path"], s.specifier) { value = temp(e, "aprop(" + value + ",\"api\")") }; if s.bridge == "std" and has(["web", "python"], s.specifier) { let sourceDir = literalString(e, path.dirname(e.unit.filename)); let factory = temp(e, "aprop(" + value + ",\"forDirectory\")"); value = temp(e, "acall(" + factory + ",1,(AV[]){" + sourceDir + "})") } }
+    else { value = "ans[" + str(s.unit.id) + "]"; if s.bridge == "std" and has(["ui", "path", "validate"], s.specifier) { value = temp(e, "aprop(" + value + ",\"api\")") }; if s.bridge == "std" and has(["web", "python"], s.specifier) { let sourceDir = literalString(e, path.dirname(e.unit.filename)); let factory = temp(e, "aprop(" + value + ",\"forDirectory\")"); value = temp(e, "acall(" + factory + ",1,(AV[]){" + sourceDir + "})") } }
     temp(e, writeBinding(e, env, s.binding, value, 1)); return
   }
   if s.kind == "assignment" {
@@ -1436,7 +1670,7 @@ fn emitStatement(e, s, env) {
     emit(e, loop.stop + ":;"); e.loops.pop(); return
   }
   if s.kind == "return" {
-    if e.node != undefined { checkAnnotation(e.node.returnType, s.value, s.token) }
+    if e.node != undefined and not e.node.enumConstructor { checkAnnotation(e.node.returnType, s.value, s.token) }
     let value = "av(AUNDEF)"
     if s.value != null { value = expr(e, s.value, env) }
     emit(e, "result=" + value + ";"); emitFinalizers(e, 0); emit(e, "goto done;"); return
@@ -1500,7 +1734,7 @@ fn finish(e, b, params, module) {
       }
     }
     for s in b.statements {
-      if (s.kind == "function" or s.kind == "declaration") and s.exported {
+      if (s.kind == "function" or s.kind == "declaration" or s.kind == "enum") and s.exported {
         emit(e, "aaddexport(ans[" + str(e.unit.id) + "]," + quote(s.binding.name) + ",T[0]," + str(b.scope.id) + "," + str(s.binding.slot) + ");")
       }
     }
@@ -1682,14 +1916,74 @@ fn checkTypes() {
   }
   for unit in units {
     if unit.filename.startsWith(standardDirectory + "/") { continue }
-    checker.check(unit.ast, {lookup: binding, global: nativeGlobal, declared: bindingType, infer: inferred, fresh: freshValue, key: computedRecordKey, member: memberType, signature: functionType, outcomes: completions, fail: fail})
+    checker.check(unit.ast, {lookup: binding, global: nativeGlobal, declared: bindingType, infer: inferred, fresh: freshValue, key: computedRecordKey, decimalName: unit.decimalName ?? "decimal", member: memberType, signature: functionType, outcomes: completions, fail: fail})
   }
   semanticChecking = false; typeCheckEnabled = false
 }
+# Dynamic programs keep their normal runtime checks. Immutable aliases of the
+# decimal module still identify known calls whose literal operands cannot work.
+fn decimalContract(node, contract, depth) {
+  if depth > 30 { return null }
+  if node.kind == "name" and not nativeGlobal(node) {
+    let b = binding(node)
+    if b.kind == "import" and b.imported.bridge == "std" and b.imported.specifier == "decimal" { return contract }
+    if b.kind == "const" and b.annotation == null { return decimalContract(b.declarationValue, contract, depth + 1) }
+  }
+  if node.kind == "member" and node.key.kind == "literal" {
+    let base = decimalContract(node.object, contract, depth + 1)
+    if types.kind(base) == "record" and base.fields[node.key.value] != undefined { return base.fields[node.key.value].type }
+  }
+  return null
+}
+fn knownDecimalOperand(node, depth) {
+  if depth > 30 { return null }
+  if node.kind == "name" and not nativeGlobal(node) {
+    let b = binding(node)
+    if b.kind == "const" and b.annotation == null { return knownDecimalOperand(b.declarationValue, depth + 1) }
+  }
+  if node.kind == "literal" or node.kind == "object" or node.kind == "list" { return node }
+  if node.kind == "unary" and node.operator == "-" and node.value.kind == "literal" { return node }
+  return null
+}
+fn checkLiteralOperands(signature, operands, moduleName) {
+  if types.kind(signature) != "function" { return }
+  let index = 0
+  for operand in operands {
+    if operand.kind == "spread" { break }
+    if signature.parameters[index] == "Decimal" {
+      let literal = knownDecimalOperand(operand, 0)
+      if literal != null {
+        let actual = literal.kind
+        if actual != "object" and actual != "list" { actual = inferred(literal) }
+        fail(operand.token, checker.decimalMismatch(actual, literal, moduleName), "ARYA_TYPE")
+      }
+    }
+    index += 1
+  }
+}
+fn checkDecimalLiterals(calls, moduleName) {
+  let contract = standard_types.moduleType("decimal")
+  for call in calls {
+    if call.kind == "chain" {
+      let value = decimalContract(call.base, contract, 0)
+      for step in call.steps {
+        if step.kind == "call" { checkLiteralOperands(value, step.arguments, moduleName); break }
+        if types.kind(value) != "record" or step.key.kind != "literal" or value.fields[step.key.value] == undefined { break }
+        value = value.fields[step.key.value].type
+      }
+    } else {
+      let operands = call.arguments
+      if call.kind == "pipe" { operands = [call.value].concat(operands) }
+      checkLiteralOperands(decimalContract(call.callee, contract, 0), operands, moduleName)
+    }
+  }
+}
 fn validateProgram() {
+  let typed = typeCheckEnabled
   checkTypes()
   for unit in units {
     let analysis = tooling.inspect(unit.ast, fn(node) { if nativeGlobal(node) { return null }; return binding(node) }, fn(_node) { return null }, undefined, true)
+    if not typed and unit.decimalName != undefined { checkDecimalLiterals(analysis.calls, unit.decimalName) }
     for error in analysis.diagnostics { if error.code != "ARYA_UNREACHABLE" { fail(error.token, error.message, error.code) } }
     for ref in analysis.references {
       if ref.access == "write" or ref.access == "readwrite" {
@@ -1750,7 +2044,7 @@ fn memberBinding(node) {
   if node.key.kind != "literal" { return null }
   let value = null
   if node.object.kind == "name" and not nativeGlobal(node.object) { try { value = binding(node.object) } catch _failure { return null } }
-  if value != null and value.kind == "import" and value.imported.bridge == "arya" and value.imported.unit != undefined { for item in value.imported.unit.ast.statements { if item.exported and item.binding.name == node.key.value { return item.binding } } }
+  if value != null and value.kind == "import" and value.imported.bridge == "arya" and value.imported.unit != undefined { for item in value.imported.unit.ast.statements { if item.exported and item.binding != undefined and item.binding.name == node.key.value { return item.binding } } }
   let base = inferred(node.object)
   if types.kind(base) != "record" or base.fields[node.key.value] == undefined { return null }
   let key = node.key.value; if value != null and value.kind == "import" { key = value.imported.specifier + "." + key } else { key = "property:" + str(node.token.filename) + ":" + str(node.token.start) }
@@ -1795,6 +2089,8 @@ fn fieldsFor(value, member) {
   let type = bindingType(value)
   if member != undefined { let token = {kind: "string", text: member, line: 0, column: 0}; let child = memberType(type, {kind: "literal", token: token, value: member, type: "string"}, token); return {name: member, kind: "standard", inferredType: child} }
   if types.kind(type) == "record" { return runtime.keys(type.fields) }
+  if types.kind(type) == "enum" { return ["type", "tag"] }
+  if types.kind(type) == "Decimal" { return ["toJSON"] }
   if types.kind(type) == "array" { return ["length", "map", "filter", "flatMap", "find", "findLast", "findIndex", "findLastIndex", "forEach", "some", "every", "reduce", "reduceRight", "flat", "slice", "splice", "push", "pop", "shift", "unshift", "join", "sort", "reverse", "fill", "copyWithin", "toSorted", "toReversed", "toSpliced", "with", "concat", "includes", "indexOf", "lastIndexOf", "at", "entries", "keys", "values"] }
   if type == "string" { return ["length", "at", "charAt", "charCodeAt", "codePointAt", "includes", "indexOf", "lastIndexOf", "slice", "substring", "substr", "trim", "trimStart", "trimEnd", "split", "replace", "replaceAll", "startsWith", "endsWith", "toUpperCase", "toLowerCase", "match", "matchAll", "search", "padStart", "padEnd", "repeat", "isWellFormed", "toWellFormed"] }
   return []
@@ -1806,7 +2102,7 @@ fn main() {
   if args[0] == "create" or args[0] == "init" { project.create(args); return }
   if args[0] == "lsp" {
     if len(args) > 2 or len(args) == 2 and args[1] != "--stdio" { throw "Use arya lsp [--stdio]." }
-    lsp.serve(VERSION, analyzeSources, describeBinding, fieldsFor, fn(source, filename) { parse(source, filename); return tooling.format(source, tokenize(source)) }, reserved)
+    lsp.serve(VERSION, analyzeSources, describeBinding, fieldsFor, fn(source, filename) { parse(source, filename); return tooling.format(source, tokenize(source)) }, reserved.concat(["type", "match"]))
     return
   }
   if len(args) == 1 and args[0] == "--version" { print("Arya native " + VERSION + " (self-hosted)"); return }

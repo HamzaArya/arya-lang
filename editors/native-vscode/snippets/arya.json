@@ -18,6 +18,41 @@
       "}"
     ]
   },
+  "Named type": {
+    "prefix": "type",
+    "body": "type ${1:Name} = {${2:field}: ${3:string}}",
+    "description": "Declare a reusable structural type contract"
+  },
+  "Generic type": {
+    "prefix": "typegeneric",
+    "body": "type ${1:Page}<${2:T}> = {${3:items}: ${2:T}[]}",
+    "description": "Declare a reusable generic type contract"
+  },
+  "Generic function": {
+    "prefix": "fngeneric",
+    "body": "fn ${1:identity}<${2:T}>(${3:value}: ${2:T}): ${2:T} => ${3:value}",
+    "description": "Declare a function with inferred type arguments"
+  },
+  "Data enum": {
+    "prefix": "enum",
+    "body": [
+      "enum ${1:Result} {",
+      "  ${2:ok}(${3:value}: ${4:string})",
+      "  ${5:failed}(${6:message}: string)",
+      "}"
+    ],
+    "description": "Declare immutable typed variants"
+  },
+  "Exhaustive match": {
+    "prefix": "match",
+    "body": [
+      "match ${1:value} {",
+      "  ${2:Result}.${3:ok}(${4:result}) => ${5:result}",
+      "  ${2:Result}.${6:failed}(${7:message}) => ${8:message}",
+      "}"
+    ],
+    "description": "Handle every enum variant and bind its payload"
+  },
   "For each": {
     "prefix": "for",
     "body": [

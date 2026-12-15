@@ -1,0 +1,21 @@
+use std "csv" as csv
+use std "validate" as validate
+use std "result" as result
+
+const line = validate.object({item: validate.string({min: 1}), quantity: validate.integer({coerce: true, min: 1})})
+
+fn describeIssues(issues: validate.ValidationIssue[]): string {
+  let messages = []
+  for issue in issues { messages.push(issue.path.join(".") + ": " + issue.message) }
+  return messages.join(", ")
+}
+
+const decoder = csv.decoder()
+const rows = decoder.push('"Paper, A4",3\nPencils,none').concat(decoder.finish())
+for row in rows {
+  const description = match validate.tryParse(line, {item: row[0], quantity: row[1]}) {
+    result.Result.ok(order) => order.item + " x " + str(order.quantity)
+    result.Result.error(issues) => describeIssues(issues)
+  }
+  print(description)
+}

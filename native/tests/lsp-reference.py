@@ -166,6 +166,46 @@ with tempfile.TemporaryDirectory(prefix="arya-native-lsp-") as temporary:
             send("textDocument/didChange", {"textDocument": {"uri": uri, "version": 10}, "contentChanges": [{"text": vault_source}]})
             completed = request("textDocument/completion", {"textDocument": {"uri": uri}, "position": {"line": 2, "character": len("vault.")}})
             assert {"store", "read", "replace", "remove"} <= {item["label"] for item in completed}, completed
+            domain_source = '''type Account = {id: string}
+enum Result {
+  ready(account: Account)
+  failed(message: string)
+}
+fn label(value: Result): string => match value {
+  Result.ready(account) => account.id
+  Result.failed(message) => message
+}
+const selected: Result = Result.ready({id: "a-1"})
+Result.
+'''
+            send("textDocument/didChange", {"textDocument": {"uri": uri, "version": 11}, "contentChanges": [{"text": domain_source}]})
+            completed = request("textDocument/completion", {"textDocument": {"uri": uri}, "position": {"line": 10, "character": len("Result.")}})
+            assert {"ready", "failed"} <= {item["label"] for item in completed}, completed
+            keyword_source = "ma\n"
+            send("textDocument/didChange", {"textDocument": {"uri": uri, "version": 12}, "contentChanges": [{"text": keyword_source}]})
+            completed = request("textDocument/completion", {"textDocument": {"uri": uri}, "position": {"line": 0, "character": 2}})
+            assert {"match"} <= {item["label"] for item in completed}, completed
+            non_exhaustive = '''enum Result { ready; failed(message: string) }
+fn label(value: Result): string => match value { Result.ready => "ready" }
+'''
+            send("textDocument/didChange", {"textDocument": {"uri": uri, "version": 13}, "contentChanges": [{"text": non_exhaustive}]})
+            request("textDocument/documentSymbol", {"textDocument": {"uri": uri}})
+            published = [message["params"] for message in notifications if message["method"] == "textDocument/publishDiagnostics"]
+            assert any("not exhaustive" in item["message"] for item in published[-1]["diagnostics"]), published[-1]
+            generic_source = '''type Box<T> = {value: T}
+fn identity<T>(value: T): T => value
+const boxed: Box<string> = {value: identity("generic")}
+boxed.value
+identity("probe")
+'''
+            send("textDocument/didChange", {"textDocument": {"uri": uri, "version": 14}, "contentChanges": [{"text": generic_source}]})
+            completed = request("textDocument/completion", {"textDocument": {"uri": uri}, "position": {"line": 3, "character": len("boxed.")}})
+            assert {"value"} <= {item["label"] for item in completed}, completed
+            signature = request("textDocument/signatureHelp", {"textDocument": {"uri": uri}, "position": point(generic_source, 'identity("probe")', len("identity("))})
+            assert "<T>" in signature["signatures"][0]["label"], signature
+            request("textDocument/documentSymbol", {"textDocument": {"uri": uri}})
+            published = [message["params"] for message in notifications if message["method"] == "textDocument/publishDiagnostics"]
+            assert not any(item["severity"] == 1 for item in published[-1]["diagnostics"]), published[-1]
             send("textDocument/didClose", {"textDocument": {"uri": uri}})
             first, second = root / "first", root / "second"
             first.mkdir(); second.mkdir()
@@ -186,7 +226,7 @@ with tempfile.TemporaryDirectory(prefix="arya-native-lsp-") as temporary:
             server.stdin.close()
             assert server.wait(timeout=10) == 0, error_file.read_text()
             assert not error_file.read_text(), error_file.read_text()
-            print("native LSP: transport, diagnostics, navigation, safe/shorthand rename, record spread completion, nested signatures, incomplete member chains, unsaved URIs, workspace boundaries, format, tokens and fixes passed")
+            print("native LSP: transport, diagnostics, navigation, safe/shorthand rename, domain modeling, generics, record spread completion, nested signatures, incomplete member chains, unsaved URIs, workspace boundaries, format, tokens and fixes passed")
         finally:
             if server.poll() is None:
                 server.kill()

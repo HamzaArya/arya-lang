@@ -10,7 +10,8 @@ const v = decimal.values
 fn equal(a: any, b: any): void { debug.assert(runtime.deepEqual(a, b), "Exact value mismatch") }
 fn error(code: string, call: any): void { let caught = false; try { call() } catch failure { equal(failure.code, code); caught = true }; debug.assert(caught) }
 const a = v.parse("9007199254740993.005")
-const alias = a
+const alias: decimal.Decimal = a
+equal(alias.toJSON(), "9007199254740993.005")
 const b = v.parse("0.005")
 equal(v.format(v.add(a, b)), "9007199254740993.01")
 equal(v.format(alias), "9007199254740993.005")
@@ -19,7 +20,8 @@ equal(v.format(v.quantize(v.parse("-0.004"), 2, "half-up")), "-0.00")
 equal(v.format(v.quantize(v.parse("-0"), 2, "half-up")), "0.00")
 equal(json.stringify([a, v.quantize(b, 2, "half-even")]), '["9007199254740993.005","0.00"]')
 runtime.collect(); equal(v.format(a), "9007199254740993.005")
-error("ARYA_DECIMAL_INPUT", fn() { v.add(a, "1") })
+const dynamicText: any = "1"
+error("ARYA_DECIMAL_INPUT", fn() { v.add(a, dynamicText) })
 error("ARYA_DECIMAL_ZERO", fn() { v.divide(a, v.parse("0"), 2, "half-up") })
 error("ARYA_DECIMAL_PLACES", fn() { v.quantize(a, 101, "half-up") })
 error("ARYA_DECIMAL_RANGE", fn() { v.add(v.parse("9".repeat(1024)), v.parse("1")) })

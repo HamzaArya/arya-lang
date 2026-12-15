@@ -1,6 +1,6 @@
 # Native Arya engineering status
 
-The native compiler/runtime migration is implemented. Arya remains an alpha language with qualification scoped to particular source snapshots and platforms; completing the migration is not a claim of stable production support. Use the [native profile](../native-profile.md) for supported behavior and [installation guide](../installing.md) for platform instructions.
+The native compiler and runtime shipped as a stable SDK in 2.0.0. Arya 2.1.0 builds on that release; its [release notes](../releases/2.1.0.md) describe the new features and qualification. Use the [native profile](../native-profile.md) for supported behavior and [installation guide](../installing.md) for platform instructions.
 
 ## Implemented work
 
@@ -16,7 +16,7 @@ The native compiler/runtime migration is implemented. Arya remains an alpha lang
 
 ## Remaining acceptance criteria
 
-1. **Platform qualification:** run the complete source bootstrap, runtime, sanitizer, SDK and integration gates on Linux and additional CPUs; implement and qualify a Windows host layer before advertising native Windows support. Cross-compilation and Wasm need separate designs and tests.
+1. **Platform qualification.** Run the supported platform gates for each release. Additional CPU and OS targets, standalone Windows builds, cross-compilation, and Wasm need their own work.
 2. **Broader robustness:** extend parser coverage to runtime and language-service fuzzing, retain minimized failures, and strengthen financial conservation, currency, serialization and cancellation properties.
 3. **Release operations:** establish a signed, independently verifiable distribution channel and documented reproducibility expectations. Do not infer a published release from a local candidate archive or the shared prerelease version string.
 4. **Developer interfaces:** design a stable embedding ABI and native debugging interface with explicit ownership, error, thread and version rules before treating them as supported APIs.

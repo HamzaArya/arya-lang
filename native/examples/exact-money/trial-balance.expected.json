@@ -1,0 +1,1 @@
+{"currency":"USD","scale":2,"entryCount":6,"accounts":[{"account":"Cash","debit":"90071992547485.08","credit":"0.00"},{"account":"Sales","debit":"0.00","credit":"90071992547510.18"},{"account":"Fees, online","debit":"25.10","credit":"0.00"}],"debit":"90071992547510.18","credit":"90071992547510.18","difference":"0.00","balanced":true,"policy":"trial-balance-v1"}

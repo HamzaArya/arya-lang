@@ -42,8 +42,7 @@ the formatted decimal as a string.
 
 Each parsed value owns one libmpdec value. The tracing collector releases that
 ownership; aliases remain valid and arithmetic never mutates an operand. No
-manual disposal or runtime layout is exposed. Parsed values currently have
-dynamic checker contracts and checked native handle boundaries. `compare`
+manual disposal or runtime layout is exposed. Arya 2.1.0 exposes the opaque type `decimal.Decimal` for parsed values, arithmetic results and the `amount` field of money. For example, `const price: decimal.Decimal = decimal.values.parse("19.95")`. The checker diagnoses calls that pass a known ordinary number or text to a parsed-decimal parameter. Dynamic values still pass through the native handle check. `compare`
 defines mathematical equality; ordinary object/collection identity remains
 identity, including for two separately parsed equal decimals.
 
@@ -210,5 +209,4 @@ comparisons; runtime codec/decimal
 changes remain enabled.
 
 A public C embedding ABI, compact batch transport, alternative backends, SIMD,
-parallel execution, and a nominal checker type for opaque decimal values remain
-planned work. None is exposed as a stable public binding by these changes.
+and parallel execution remain planned work. Arya 2.1.0 exposes the opaque `decimal.Decimal` type described above.

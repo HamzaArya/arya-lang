@@ -1,0 +1,11 @@
+{
+  "version": "2.1.0",
+  "status": "candidate",
+  "qualifiedPlatforms": [],
+  "targetPlatforms": [
+    "darwin-arm64",
+    "linux-x64",
+    "windows-cygwin-x64"
+  ],
+  "evidence": "Per-platform build and release records follow the source freeze."
+}

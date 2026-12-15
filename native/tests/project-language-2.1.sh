@@ -10,9 +10,13 @@ cat > "$work/origin/main.arya" <<'ARYA'
 use arya "dep:helper" as helper
 export fn identity<T>(value: T): T { return helper.identity(value) }
 export const release = "old"
+export fn first<T>(...items: T[]): T | undefined => helper.first<T>(...items)
+export fn maybe<T>(value: T | undefined): T | undefined => helper.maybe(value)
 ARYA
 printf '%s\n' '{"dependencies":{"helper":{"path":"helper"}}}' > "$work/origin/arya.json"
-printf '%s\n' 'export fn identity<T>(value: T): T { return value }' > "$work/origin/helper/main.arya"
+printf '%s\n' 'export fn identity<T>(value: T): T { return value }
+export fn first<T>(...items: T[]): T | undefined => items[0]
+export fn maybe<T>(value: T | undefined): T | undefined => value' > "$work/origin/helper/main.arya"
 git -C "$work/origin" init -q
 git -C "$work/origin" add .
 git -C "$work/origin" -c user.name=Arya -c user.email=arya@example.invalid commit -qm initial
@@ -42,6 +46,9 @@ use arya "dep:local" as local
 type Result<T, E> = {value: T, error?: E} | {value?: T, error: E}
 fn wrap<T>(value: T): Result<T, string> { return {value: value} }
 const result: Result<number, string> = wrap(gitdep.identity(42))
+const first: number = gitdep.first(42, 43) ?? 0
+const maybe: string = gitdep.maybe("ready") ?? ""
+if first != 42 or maybe != "ready" { throw Error("Generic return type or execution changed.") }
 print(gitdep.release + ":" + str(result.value) + ":" + local.merge({amount: 10}, "extra"))
 ARYA
 "$compiler" deps sync "$work/project"
@@ -83,11 +90,11 @@ grep -q 'Dependency sources changed: local' "$work/log"
 reject() {
   printf '%s\n' "$1" > "$work/bad.arya"
   if "$compiler" check "$work/bad.arya" > "$work/log" 2>&1; then exit 1; fi
-  grep -q "$2" "$work/log"
+  grep -Fq "$2" "$work/log"
 }
 reject 'fn wrong<T>(value: T): T { return 1 }' 'Type mismatch'
 reject 'fn identity<T>(value: T): T { return value }; const bad: number = identity("text")' 'Type mismatch'
-reject 'type Pair<T> = {value: T}; const bad: Pair<number, string> = {value: 2}' 'Wrong number of type arguments'
+reject 'type Pair<T> = {value: T}; const bad: Pair<number, string> = {value: 2}' 'expects 1 type argument'
 reject 'fn test(key: string) { const result = {amount: 1, [key]: "text"}; const bad: number = result.amount }' 'Type mismatch'
 reject 'fn test(source: any) { const result = {amount: 1, ...source, currency: "USD"}; const bad: number = result.amount }' 'unknown'
 
@@ -95,8 +102,19 @@ cp -R "$root/native/examples/exact-money" "$work/tutorial"
 "$compiler" deps sync "$work/tutorial"
 "$compiler" check "$work/tutorial/main.arya"
 "$compiler" build "$work/tutorial/main.arya" -o "$work/money-report" --debug
-test "$("$work/money-report" < "$work/tutorial/journal.csv")" = '{"currency":"USD","scale":2,"rounding":"half-even","rows":4,"accounts":[{"account":"Sales","total":"0.21"},{"account":"Fees, online","total":"2.34"},{"account":"Large","total":"9007199254740993.00"}]}'
-if printf 'account,currency,amount\nCash,EUR,1.00\n' | "$work/money-report" > "$work/out" 2> "$work/log"; then exit 1; fi
-test ! -s "$work/out"
-grep -q 'record 2' "$work/log"
-printf '%s\n' 'Arya 2.1 locked dependencies, generic functions, record inference and exact-money tutorial passed'
+"$work/money-report" < "$work/tutorial/journal.csv" > "$work/out"
+diff -u "$work/tutorial/trial-balance.expected.json" "$work/out"
+
+bad_journal() {
+  if printf 'transaction,account,currency,debit,credit\n%b\n' "$1" | "$work/money-report" > "$work/out" 2> "$work/log"; then exit 1; fi
+  test ! -s "$work/out"
+  grep -Fiq "$2" "$work/log"
+}
+bad_journal 'T,Cash,EUR,1.00,0' 'record 2'
+bad_journal 'T,Cash,USD,1.005,0' 'record 2'
+bad_journal 'T,Cash,USD,1.00,0\nT,Sales,USD,0,0.50' 'first record 2'
+sed 's/"1.0.0"/"2.0.0"/' "$work/tutorial/lib/arya.json" > "$work/version"
+mv "$work/version" "$work/tutorial/lib/arya.json"
+if "$compiler" deps update "$work/tutorial" > "$work/log" 2>&1; then exit 1; fi
+grep -Fq 'must declare version 1.0.0' "$work/log"
+printf '%s\n' 'Arya 2.1 locked dependencies, generic inference, record inference and journal import passed'

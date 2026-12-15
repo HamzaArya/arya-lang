@@ -300,7 +300,8 @@ def main():
         result['sdk'] = verify_sdk(sdk)
         result['sourceIdentity'] = verify_sources(ROOT, sdk)
         version = (sdk / 'VERSION').read_text().strip()
-        assert version == (ROOT / 'native/VERSION').read_text().strip() == '2.0.0'
+        assert version == (ROOT / 'native/VERSION').read_text().strip()
+        assert re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version), 'Application releases need a numeric SDK version'
         compiler = (sdk / 'arya').resolve()
         result['sdk']['archiveSHA256'] = sha(archive)
         result['sdk']['compilerSHA256'] = sha(compiler)
@@ -308,10 +309,10 @@ def main():
         assert 'arm64' in result['sdk']['architecture']
         result['sdk']['loadCommands'] = subprocess.check_output(['xcrun', 'vtool', '-show-build', compiler], text=True)
         result['sdk']['version'] = subprocess.check_output([compiler, '--version'], text=True).strip()
-        assert result['sdk']['version'] == 'Arya native 2.0.0 (self-hosted)'
+        assert result['sdk']['version'] == f'Arya native {version} (self-hosted)'
         result['host'] = subprocess.check_output(['sw_vers'], text=True)
         save(evidence / 'sdk-identity.json', {'sdk': result['sdk'], 'sourceIdentity': result['sourceIdentity']})
-        final = ROOT / '.build/release-2.0.0/final'
+        final = ROOT / f'.build/release-{version}/final'
         final.mkdir(parents=True, exist_ok=False)
         environment = {key: value for key, value in os.environ.items() if key not in ('GH_TOKEN', 'GITHUB_TOKEN')}
         environment.update(ARYA_NATIVE_LIBDIR=str(sdk / 'lib'), ARYA_C_COMPILER='cc')

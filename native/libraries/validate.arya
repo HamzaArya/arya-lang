@@ -1,0 +1,18 @@
+use std "_validate" as native
+use std "result" as result
+use std "runtime" as runtime
+
+type PathSegment = string | number
+export type ValidationIssue = {path: PathSegment[], code: string, message: string}
+
+# check supplies exactly one of value and issues, selected by ok.
+fn fromChecked(checked) {
+  if checked.ok { return result.Result.ok(checked.value) }
+  return result.Result.error(checked.issues)
+}
+
+export fn tryParse<T>(schema: native.Schema<T>, input: unknown): result.Result<T, ValidationIssue[]> {
+  return fromChecked(native.check(schema, input))
+}
+
+export const api = runtime.freeze({...native, tryParse})
