@@ -16,7 +16,7 @@ const total = decimal.values.quantize(subtotal, 2, "half-even")
 print("Total: " + decimal.values.format(total))
 ```
 
-With the [SDK installed](docs/installing.md), run these commands from the directory containing the file. From a source checkout, build with `make native` and use `./bin/arya` in place of `arya`.
+With the [SDK installed](docs/installing.md), run these commands from the directory containing the file. The invoice works with Arya 2.0.0 and later. From a source checkout, build with `make native` and use `./bin/arya` in place of `arya`.
 
 ```sh
 arya run invoice.arya                   # Total: 59.85
@@ -27,7 +27,7 @@ arya build invoice.arya -o ./invoice --release
 
 ## Get Arya
 
-Arya **2.1.0** adds named types, exhaustive matching, generics, typed validation, and reproducible project dependencies. See the [release notes](docs/releases/2.1.0.md) for changes and package availability.
+Arya **2.1.0 stable** adds named types, exhaustive matching, generics, typed validation, and reproducible project dependencies. See the [release notes](docs/releases/2.1.0.md) for changes and package availability.
 
 [Download Arya](https://hamzaarya.com/downloads/arya/) for SDK installers, VSIX packages, and native applications. [GitHub Releases](https://github.com/HamzaArya/arya-lang/releases) lists each published SDK and its checksums.
 

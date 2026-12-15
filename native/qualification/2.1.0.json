@@ -1,11 +1,56 @@
 {
   "version": "2.1.0",
-  "status": "candidate",
-  "qualifiedPlatforms": [],
-  "targetPlatforms": [
+  "status": "qualified",
+  "nativeSourceCommit": "b07b038030fe8ff49f714644bf85fbc7838d9a03",
+  "qualifiedPlatforms": [
     "darwin-arm64",
     "linux-x64",
     "windows-cygwin-x64"
   ],
-  "evidence": "Per-platform build and release records follow the source freeze."
+  "platformRun": "https://github.com/HamzaArya/arya-lang/actions/runs/49504744356",
+  "independentRun": "https://github.com/HamzaArya/arya-lang/actions/runs/49504744165",
+  "applicationRun": "https://github.com/HamzaArya/arya-lang/actions/runs/49509309393",
+  "platforms": {
+    "darwin-arm64": {
+      "job": "https://github.com/HamzaArya/arya-lang/actions/runs/49504744356/job/152403907347",
+      "artifactID": 16862968562,
+      "testedArchive": {
+        "bytes": 8772172,
+        "sha256": "0a5d7b39967542c409c1270c85be9b13287edac25355a7669269ecb11de0f33d"
+      },
+      "compilerSha256": "367be24c0c4789d5c5d915355bca7418ee412ff8cfb221bce7c2fb0e708b3ea9",
+      "sdkFilesVerified": 647,
+      "installerSha256": "1ae1e0fa3f093e9216ce4f4c24cfc43705186fabf3910957938365fd1f94e2df",
+      "matchedBuildInputs": 263,
+      "sourceInventorySHA256": "659d671574f89b92415987594ac304fc45d54a9fa2552f93e036a9af98814f8a"
+    },
+    "linux-x64": {
+      "job": "https://github.com/HamzaArya/arya-lang/actions/runs/49504744356/job/152403907876",
+      "artifactID": 16863886103,
+      "testedArchive": {
+        "bytes": 9537171,
+        "sha256": "9b243fa0355821109401c1b96bf4b5cd715aee27b92816eb3031c67f5a482cdf"
+      },
+      "compilerSha256": "6d8c0f53f6ae1b7c39f16629ffdcffbb17ddc1a822607d37465a43d310d11c38",
+      "sdkFilesVerified": 645,
+      "installerSha256": "1ae1e0fa3f093e9216ce4f4c24cfc43705186fabf3910957938365fd1f94e2df",
+      "matchedBuildInputs": 263,
+      "sourceInventorySHA256": "659d671574f89b92415987594ac304fc45d54a9fa2552f93e036a9af98814f8a"
+    },
+    "windows-cygwin-x64": {
+      "job": "https://github.com/HamzaArya/arya-lang/actions/runs/49504744356/job/152403907652",
+      "artifactID": 16867135175,
+      "testedArchive": {
+        "bytes": 9266663,
+        "sha256": "d440eec24f084aba8759d5b24d9410f57592e7c55a1e3eb7819e542ee0fefb73"
+      },
+      "compilerSha256": "6ea04fa446bf3ad877910d487e204d496b0af5733606106a59bb4aee3905ab36",
+      "sdkFilesVerified": 646,
+      "installerSha256": "1ae1e0fa3f093e9216ce4f4c24cfc43705186fabf3910957938365fd1f94e2df",
+      "matchedBuildInputs": 263,
+      "sourceInventorySHA256": "659d671574f89b92415987594ac304fc45d54a9fa2552f93e036a9af98814f8a"
+    }
+  },
+  "editorArtifact": 16863836363,
+  "applicationArtifact": 16864341758
 }

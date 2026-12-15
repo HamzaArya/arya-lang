@@ -6,9 +6,7 @@ The delivered apps use no web pages, HTTP server, WebKit, Electron, Node or Pyth
 
 ## Open the applications
 
-All six final applications passed fresh engine tests, bundle checks and local native host/worker protocol checks. The earlier native GUI workflows remain documented; the current archive was rebuilt with the corrected compiler and verified again locally. See [final application qualification](../docs/verification/2.0.0/generation-2/application-release.md).
-
-Extract `.build/release-2.0.0/generation-2/final/arya-native-desktop-apps-2.0.0-darwin-arm64.zip` and double-click an app, or copy it to Applications. The full SDK is not needed to run it. The original `dist/` folder was generated local output and is not stored in Git; rebuild it from the documented source or retrieve the retained release evidence when needed.
+The six desktop applications were rebuilt and tested with the qualified Arya 2.1.0 SDK. Download the [macOS desktop archive](https://github.com/HamzaArya/arya-lang/releases/download/v2.1.0/arya-native-desktop-apps-2.1.0-darwin-arm64.zip) and its checksum from the [release](https://github.com/HamzaArya/arya-lang/releases/tag/v2.1.0). Extract it and open an app, or copy the app to Applications. See the [2.1.0 release notes](../docs/releases/2.1.0.md) for the qualified application build.
 
 | Developer track | Application | Complete local workflows |
 | --- | --- | --- |
@@ -24,11 +22,11 @@ All apps include native search, record details, editing dialogs, CSV export with
 For example, after extracting the final archive into the current folder:
 
 ```sh
-open "arya-native-desktop-apps-2.0.0-darwin-arm64/Study Desk.app"
-open "arya-native-desktop-apps-2.0.0-darwin-arm64/Ledger Studio.app"
+open "arya-native-desktop-apps-2.1.0-darwin-arm64/Study Desk.app"
+open "arya-native-desktop-apps-2.1.0-darwin-arm64/Ledger Studio.app"
 ```
 
-The final archive SHA-256 is `7f13352eff70ee63c29dec965db8ca5fbae3106fc793b6162bf97af43b7b5c8e` (6,948,635 bytes). The earlier [original ZIP](Arya-Native-Desktop-macOS-arm64.zip) and its [checksum](Arya-Native-Desktop-macOS-arm64.zip.sha256) remain historical artifacts.
+The previous 2.0.0 archive SHA-256 is `7f13352eff70ee63c29dec965db8ca5fbae3106fc793b6162bf97af43b7b5c8e` (6,948,635 bytes). The earlier [original ZIP](Arya-Native-Desktop-macOS-arm64.zip) and its [checksum](Arya-Native-Desktop-macOS-arm64.zip.sha256) remain historical artifacts.
 
 ## Data and portability
 
@@ -52,7 +50,7 @@ The builder checks and compiles each Arya engine, runs its integration tests, pa
 `--package-only` reuses existing compiled engines during native UI development; it does not claim new engine checks. `--compiler /absolute/path/to/arya` selects another compiler. Build/test controllers require Python 3; compiled applications do not.
 
 For a release rebuild, use `--output /absolute/path/to/a/new/bundle-directory`
-and `--app-version 2.0.0` to preserve the historical `dist/` bundles. The builder
+and `--app-version 2.1.0` to preserve the historical `dist/` bundles. The builder
 records the selected compiler command and its hash, and keeps each smoke-tested worker byte-for-byte intact
 when signing its enclosing app. `package-release.py --help` describes archiving
 the complete successful build report; it verifies extracted signatures and
