@@ -1,8 +1,8 @@
 # Import a journal and produce a trial balance
 
-Use Arya 2.1.0 or later to turn a CSV journal into an exact trial balance. The
-example uses a local package for row validation, checks each transaction for
-balanced postings, and prints the report as JSON.
+Build Arya from this checkout to turn a CSV journal into an exact trial balance.
+The example uses a local package for row and amount validation, checks each
+transaction for balanced postings, and prints the report as JSON.
 
 ## Run the sample
 
@@ -30,10 +30,11 @@ has six postings, with exact debit and credit totals of `90071992547510.18` USD.
 1. [The CLI](../native/examples/exact-money/main.arya) reads bounded chunks from
    standard input and checks the header and column count.
 2. [The local package](../native/examples/exact-money/lib/main.arya) uses
-   `validate.tryParse` to check each row. The CLI matches both outcomes and
-   reports bad fields with their CSV record number. A quoted multiline field
-   counts as one record.
-3. The importer groups rows by transaction ID. Accounting rejects imbalanced
+   `validate.tryParse` to check each row, including its literal USD currency.
+   `result.andThen` validates amounts and `result.map` builds a posting. The CLI
+   matches the resulting success or failure once and reports bad fields with
+   their CSV record number. A quoted multiline field counts as one record.
+3. A typed map groups postings by transaction ID. Accounting rejects imbalanced
    transactions and reports their first record. Amounts must be nonnegative
    decimal text with at most two fractional digits. The trial balance retains
    exact decimal strings and is printed only after the entire journal passes.

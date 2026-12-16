@@ -50,8 +50,8 @@ identity, including for two separately parsed equal decimals.
 
 ```arya
 use std "money" as money
-const policy = {currency: "USD", scale: 2, rounding: "half-even"}
-const amount = money.create("100.005", policy)
+const policy: {currency: "USD", scale: number, rounding: string} = {currency: "USD", scale: 2, rounding: "half-even"}
+const amount: money.Money<"USD"> = money.create("100.005", policy)
 const total = money.add(amount, money.create("0.10", policy))
 print(money.format(total))
 ```
@@ -60,6 +60,10 @@ Money values are frozen records with `amount` (an immutable parsed decimal),
 `currency`, `scale`, `rounding`, and `toJSON`. Currency is a three-letter uppercase
 tag. It supplies no currency metadata or default accounting policy. Scale and
 rounding are required, with the decimal limits above.
+
+`money.Money<Currency>` exposes the currency in its type. An inline currency literal or a literal-typed option field preserves the exact tag through `create` and `fromMinorUnits`. `rescale` preserves it, and `convert` uses the destination currency. `add`, `subtract`, and `compare` report incompatible known currencies during checking.
+
+A general `string` currency produces `money.Money<string>`. Validate values from CSV or JSON with a schema such as `validate.enum(["USD", "EUR"])`. The result carries the validated choice type `"USD" | "EUR"`. Money operations check the actual currency when the values' types allow more than one choice.
 
 `create`, `add`, `subtract`, `compare`, `format`, and `toNumber` validate their
 inputs. Arithmetic requires matching currency, scale, and rounding. Use

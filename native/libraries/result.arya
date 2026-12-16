@@ -2,3 +2,18 @@ export enum Result<T, E> {
   ok(value: T)
   error(reason: E)
 }
+
+export fn map<T, E, U>(input: Result<T, E>, transform: fn(T): U): Result<U, E> => match input {
+  Result.ok(value) => Result.ok(transform(value))
+  Result.error(reason) => Result.error(reason)
+}
+
+export fn mapError<T, E, F>(input: Result<T, E>, transform: fn(E): F): Result<T, F> => match input {
+  Result.ok(value) => Result.ok(value)
+  Result.error(reason) => Result.error(transform(reason))
+}
+
+export fn andThen<T, E, U, F>(input: Result<T, E>, next: fn(T): Result<U, F>): Result<U, E | F> => match input {
+  Result.ok(value) => next(value)
+  Result.error(reason) => Result.error(reason)
+}

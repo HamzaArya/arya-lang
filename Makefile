@@ -66,6 +66,7 @@ native-test: native native-crypto native-auth
 	sh native/tests/domain-modeling.sh
 	sh native/tests/generics.sh
 	sh native/tests/decimal-result.sh
+	sh native/tests/typed-language.sh
 	sh native/tests/project-language-2.1.sh
 	sh native/tests/data-optimization.sh
 	sh native/tests/fixed-format.sh

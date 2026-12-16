@@ -2,7 +2,9 @@ use std "result" as result
 use std "validate" as validate
 
 export type Posting = {account: string, debit: string, credit: string}
-export type Row = {transaction: string, account: string, currency: string, debit: string, credit: string}
+export type Currency = "USD"
+export type Row = {transaction: string, account: string, currency: Currency, debit: string, credit: string}
+export type Entry = {transaction: string, posting: Posting}
 
 const amount = validate.string({min: 1, max: 32})
 const row = validate.object({
@@ -25,4 +27,19 @@ export fn validAmount(value: string): boolean {
   if whole == "" or len(parts) > 2 or (fraction != undefined and (fraction == "" or len(fraction) > 2)) { return false }
   for digit in whole + (fraction ?? "") { if not "0123456789".includes(digit) { return false } }
   return true
+}
+
+fn validateAmounts(value: Row): result.Result<Row, validate.ValidationIssue[]> {
+  const issues: validate.ValidationIssue[] = []
+  if not validAmount(value.debit) { issues.push({path: ["debit"], code: "amount", message: "Expected a nonnegative amount with at most two fractional digits."}) }
+  if not validAmount(value.credit) { issues.push({path: ["credit"], code: "amount", message: "Expected a nonnegative amount with at most two fractional digits."}) }
+  if len(issues) > 0 { return result.Result.error(issues) }
+  return result.Result.ok(value)
+}
+
+export fn parsePosting(fields: string[]): result.Result<Entry, validate.ValidationIssue[]> {
+  return result.map(result.andThen(parse(fields), validateAmounts), fn(value): Entry => {
+    transaction: value.transaction,
+    posting: {account: value.account, debit: value.debit, credit: value.credit}
+  })
 }

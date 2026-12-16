@@ -167,6 +167,25 @@ print(total)
 
 List and call spread are distinct from record spread: supported iterable inputs are lists and strings. Native lists support sparse holes and bounded array-style operations, with the limits in the [profile](native-profile.md). Indexed iteration uses `for value at index in values`. `range(...)` creates a bounded list of at most 100000 elements; use a `while` loop or streamed input for larger work.
 
+The checker infers callback parameter types from the input to standard `list` helpers. For native list methods such as `.map`, the callback also receives the source list as its third parameter.
+
+```arya
+use std "list" as list
+const rows = [{amount: 12}, {amount: 5}]
+const amounts: number[] = list.map(rows, fn(row) => row.amount)
+```
+
+### Typed maps
+
+```arya
+const amounts = new Map<string, number>([["cash", 12], ["sales", 5]])
+amounts.set("sales", 7)
+const sales: number = amounts.get("sales") ?? 0
+print(sales)
+```
+
+Give `Map<K, V>` key and value types in the constructor or the surrounding annotation. A typed constructor accepts an entry list or another compatible map. `set`, `get`, `has`, and `delete` check their keys. `set` checks its value and returns the map. `get` returns `V | undefined`, since a key may be absent. `keys`, `values`, `entries`, iteration, and `forEach` preserve the corresponding types. A map is mutable, so its key and value types are invariant. `new Map()` without a surrounding map type creates a dynamic map.
+
 ## Functions, defaults and rest arguments
 
 ```arya
@@ -254,7 +273,7 @@ Native imports use `use arya` for source modules and `use std` for bundled modul
 
 ## Type contracts and errors
 
-Annotations are optional and do not add runtime validation. Supported contracts include primitives, lists, record fields, optional fields, unions, function signatures, promises, named aliases, nominal enums and erased generic declarations. There are no class/interface declarations or higher-kinded types.
+Annotations are optional and do not add runtime validation. Supported contracts include primitives, string literals, lists, maps, record fields, optional fields, unions, function signatures, promises, named aliases, nominal enums and erased generic declarations. There are no class/interface declarations or higher-kinded types.
 
 ```arya
 fn title(person: {name: string, label?: string}): string {
@@ -267,6 +286,8 @@ print(title({name: "Samira"}), action(values[0] ?? 0))
 ```
 
 `unknown` requires validation before typed member access or use. `any` explicitly bypasses checks. Mutable nested aliases keep invariant contracts; fresh-record syntax does not make shared nested data safe to widen. Static analysis cannot replace validation at external boundaries.
+
+Use a quoted string in a type position to require that exact value. Combine choices with a union such as `type Currency = "USD" | "EUR"`. A matching equality check narrows a variable to the selected value. For external data, `validate.enum(["USD", "EUR"])` checks the value and preserves those choices in its schema type. The [Money guide](native-finance-data.md#money) shows how to use a currency type with exact amounts.
 
 Record/function member reads may invoke getters. Alpha.3 discards prior null/undefined narrowing for mutable bindings captured by closures after those reads, including optional chains and compound expressions. Recheck the binding after the read, or copy its narrowed value into a `const` beforehand. Ordinary uncaptured locals retain their narrowing unless directly assigned. This deliberately rejects some previously accepted code whose refinement could become stale; it is conservative even for a structural record that happens to contain only data fields. Loop summaries conservatively treat optional chains and unknown iteration as effects; exception/finally paths discard facts for potentially changed bindings. A loop that can exit through `break` does not establish that its condition became false.
 

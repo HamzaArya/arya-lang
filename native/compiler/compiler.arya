@@ -221,8 +221,10 @@ fn copyNamedType(target, source, display) {
   target.kind = types.kind(source); target.aliasName = display
   if source.additional != undefined { target.additional = source.additional }
   if source.value != undefined { target.value = source.value }
+  if source.key != undefined { target.key = source.key }
   if source.values != undefined { target.values = source.values }
   if source.fields != undefined { target.fields = source.fields }
+  if source.readonly != undefined { target.readonly = source.readonly }; if source.frozen != undefined { target.frozen = source.frozen }
   if source.parameters != undefined { target.parameters = source.parameters; target.optional = source.optional; target.result = source.result; target.rest = source.rest; target.loose = source.loose }
   if source.template != undefined { target.template = source.template; target.name = source.name }
   if source.variants != undefined { target.variants = source.variants; target.name = source.name; target.id = source.id; target.arguments = source.arguments; target.genericParameters = source.genericParameters }
@@ -287,9 +289,11 @@ fn typeExpression(p, depth) {
     expect(p, ")"); expect(p, ":"); value = types.callable(parameters, typeExpression(p, depth + 1))
   } else {
     let token = take(p); let display = token.text
-    if token.text == "Promise" { expect(p, "<"); value = types.promise(typeExpression(p, depth + 1)); expect(p, ">") }
+    if token.kind == "string" { value = types.stringLiteral(token.value) }
+    else if token.text == "Promise" { expect(p, "<"); value = types.promise(typeExpression(p, depth + 1)); expect(p, ">") }
     else if has(["number", "string", "boolean", "null", "undefined", "void", "unknown", "any", "never"], token.text) { value = token.text }
     else if token.kind == "word" and p.types[token.text] != undefined { value = p.types[token.text] }
+    else if token.text == "Map" { value = standard_types.mapType() }
     else if token.kind == "word" and match(p, ".") {
       let member = name(p); display += "." + member.text
       let imported = binding({kind: "name", token: token, name: token.text, scope: p.scope})
@@ -331,6 +335,13 @@ fn nativeGlobal(node) {
   }
   return true
 }
+fn mapSignature(callee, typeArguments, expected) {
+  if callee.kind != "name" or callee.name != "Map" or not nativeGlobal(callee) { return null }
+  if typeArguments != undefined { return standard_types.mapConstructor() }
+  let context = types.contextArm(expected, "map")
+  if context == null { return null }
+  return types.specialize(standard_types.mapConstructor(), [], [context.key, context.value]).value
+}
 fn freshValue(node) {
   if node == null { return true }
   if node.kind == "freeze" { return freshValue(node.value) }
@@ -357,7 +368,12 @@ fn bindingType(b) {
     }
     if b.imported.unit == undefined { return "unknown" }
     let fields = {}
-    for item in b.imported.unit.ast.statements { if item.exported and item.binding != undefined { fields[item.binding.name] = bindingType(item.binding) } }
+    for item in b.imported.unit.ast.statements {
+      if not item.exported or item.binding == undefined { continue }
+      let contract = bindingType(item.binding)
+      if b.imported.bridge == "std" and b.imported.specifier == "result" and item.kind == "function" { contract.builtin = "result." + item.binding.name }
+      fields[item.binding.name] = contract
+    }
     return types.record(fields)
   }
   if b.declarationValue != undefined { return inferred(b.declarationValue) }
@@ -403,8 +419,15 @@ fn functionType(node) {
   signature.result = result
   return signature
 }
+fn arrayCallbackMember(base, key) {
+  if key.kind != "literal" or not has(["map", "flatMap", "filter", "forEach"], key.value) { return null }
+  let array = types.arrayContract(base); if array == null { return null }
+  let result = types.array("any")
+  if key.value == "filter" { result = base }; if key.value == "forEach" { result = "void" }
+  return types.callable([types.callable([array.value, "number", base], "any")], result, 1, "array." + key.value)
+}
 fn memberType(base, key, token) {
-  let kind = types.kind(base)
+  let kind = types.baseKind(base)
   if kind == "parameter" {
     if types.kind(base.constraint) == "unknown" { if typeCheckEnabled { fail(token, "Type parameter " + base.name + " has no member contract; add a constraint.") }; return "any" }
     return memberType(base.constraint, key, token)
@@ -412,7 +435,24 @@ fn memberType(base, key, token) {
   if kind == "any" { return "any" }
   if kind == "unknown" { if typeCheckEnabled { fail(token, "Unknown external value: validate it before reading members.") }; return "any" }
   if types.nullable(base) { if typeCheckEnabled { fail(token, "Handle null or undefined before reading this value.") }; return "any" }
+  let callback = arrayCallbackMember(base, key); if callback != null { return callback }
   if kind == "union" { let values = []; for item in base.values { values.push(memberType(item, key, token)) }; return types.union(values) }
+  if kind == "map" {
+    let name = computedRecordKey(key)
+    let contract = standard_types.mapMembers(base)[name]
+    if contract != undefined { return contract }
+    if typeCheckEnabled { fail(token, "Map has no known member '" + (name ?? "computed key") + "'.") }
+    return "any"
+  }
+  if kind == "pair" {
+    if key.kind == "literal" {
+      if key.value == 0 or key.value == "0" { return base.key }
+      if key.value == 1 or key.value == "1" { return base.value }
+      if key.value == "length" { return "number" }
+      return "undefined"
+    }
+    return types.union([base.key, base.value, "undefined"])
+  }
   if key.kind == "literal" and (key.type == "string" or key.token.kind == "string") {
     let name = key.value
     if kind == "Decimal" {
@@ -430,12 +470,11 @@ fn memberType(base, key, token) {
       return types.callable(["any", "any", "any"], "string", 0)
     }
     if kind == "array" {
-      if has(["slice", "filter", "sort", "reverse", "concat", "toSorted", "toReversed", "toSpliced", "with"], name) { let result = types.callable([], base, 0); result.rest = types.array("any"); return result }
+      if has(["slice", "sort", "reverse", "concat", "toSorted", "toReversed", "toSpliced", "with"], name) { let result = types.callable([], base, 0); result.rest = types.array("any"); return result }
       if name == "join" { return types.callable(["string"], "string", 0) }
       if has(["includes", "some", "every"], name) { return types.callable(["any", "any"], "boolean", 1) }
       if has(["push", "unshift", "indexOf", "lastIndexOf", "findIndex"], name) { let result = types.callable([], "number", 0); result.rest = types.array("any"); return result }
       if name == "pop" or name == "shift" or name == "at" or name == "find" { return types.callable(["any"], types.union([base.value, "undefined"]), 0) }
-      if name == "map" or name == "flatMap" { return types.callable(["any"], types.array("any"), 1) }
     }
     if kind == "promise" { return types.callable(["any", "any"], types.promise("any"), 0) }
   }
@@ -452,14 +491,16 @@ fn inferred(node) {
   inferenceDepth -= 1
   return result
 }
-fn computedRecordKey(node) {
+fn constantString(node, depth) {
+  if node == null or node == undefined or depth > 30 { return undefined }
   if node.kind == "name" and not nativeGlobal(node) {
     let value = binding(node)
-    if value.kind == "const" and value.declarationValue != undefined { node = value.declarationValue }
+    if value.kind == "const" and value.declarationValue != undefined { return constantString(value.declarationValue, depth + 1) }
   }
-  if node.kind == "literal" and node.token.kind == "string" { return node.value }
+  if node.kind == "literal" and (node.token.kind == "string" or node.type == "string") { return node.value }
   return undefined
 }
+fn computedRecordKey(node) { return constantString(node, 0) }
 fn inferValue(node) {
   if node.kind == "freeze" { return inferred(node.value) }
   if node.kind == "match" { let values = []; for arm in node.arms { values.push(inferred(arm.value)) }; return types.union(values) }
@@ -509,8 +550,9 @@ fn inferValue(node) {
     }
     if optional { value = types.union([value, "undefined"]) }; return value
   }
-  if node.kind == "call" or node.kind == "pipe" {
-    let signature = inferred(node.callee)
+  if node.kind == "call" or node.kind == "new" or node.kind == "pipe" {
+    let signature = mapSignature(node.callee, node.typeArguments)
+    if signature == null { signature = inferred(node.callee) }
     if types.kind(signature) == "function" {
       let callValues = node.arguments
       if node.kind == "pipe" { callValues = [node.value]; for item in node.arguments { callValues.push(item) } }
@@ -532,14 +574,13 @@ fn inferValue(node) {
     }
     return "any"
   }
-  if node.kind == "new" { return "any" }
   if node.kind == "unary" { let value = inferred(node.value); if node.operator == "await" { return types.awaited(value) }; if node.operator == "not" or node.operator == "!" { return "boolean" }; return "number" }
   if node.kind == "binary" {
     if has(["==", "!=", "<", "<=", ">", ">="], node.operator) { return "boolean" }
     let left = inferred(node.left); let right = inferred(node.right)
     if node.operator == "??" { return types.union([types.present(left), right]) }
     if node.operator == "and" or node.operator == "or" { return types.union([left, right]) }
-    if node.operator == "+" and types.kind(left) == "string" and types.kind(right) == "string" { return "string" }
+    if node.operator == "+" and types.baseKind(left) == "string" and types.baseKind(right) == "string" { return "string" }
     return "number"
   }
   return "any"
@@ -620,8 +661,8 @@ fn genericCallAhead(p) {
   let at = p.at; let depth = 0
   while at < p.tokens.length {
     let token = p.tokens[at]
-    if token.text == "<" { depth += 1 }
-    else if token.text == ">" { depth -= 1; if depth == 0 { at += 1; while p.tokens[at].kind == "newline" { at += 1 }; return p.tokens[at].text == "(" } }
+    if token.kind == "symbol" and token.text == "<" { depth += 1 }
+    else if token.kind == "symbol" and token.text == ">" { depth -= 1; if depth == 0 { at += 1; while p.tokens[at].kind == "newline" { at += 1 }; return p.tokens[at].text == "(" } }
     else if token.kind == "eof" { return false }
     at += 1
   }
@@ -719,8 +760,9 @@ fn primary(p) {
       else if match(p, "[") { let key = expression(p, 0); expect(p, "]"); value = {kind: "member", token: key.token, object: value, key: key} }
       else { break }
     }
+    let typeArguments = undefined; if genericCallAhead(p) { typeArguments = readTypeArguments(p) }
     let constructorValues = []; if match(p, "(") { constructorValues = argsList(p, ")") }
-    return {kind: "new", token: token, callee: value, arguments: constructorValues}
+    return {kind: "new", token: token, callee: value, arguments: constructorValues, typeArguments: typeArguments}
   }
   if match(p, "(") { lines(p); let value = expression(p, 0); lines(p); expect(p, ")"); return value }
   if match(p, "[") { return {kind: "list", token: token, items: argsList(p, "]")} }
@@ -1350,12 +1392,14 @@ fn expr(e, node, env) {
     let tag = temp(e, "aget(" + subject + "," + literalString(e, "tag") + ")")
     let result = temporary(e); let first = true
     for arm in node.arms {
+      let variant = arm.enumType.variants?.[arm.variant]
+      if variant == undefined or len(variant.parameters) != len(arm.bindings) { fail(arm.token, "Match pattern must name a variant and bind each payload field.") }
       let prefix = "else "; if first { prefix = ""; first = false }
       emit(e, prefix + "if(akey(" + enumName + "," + quote(arm.enumType.name) + ")&&akey(" + tag + "," + quote(arm.variant) + ")){")
       let local = enterScope(e, env, arm.scope)
       let index = 0
       for b in arm.bindings {
-        let field = arm.variantType.parameters[index]
+        let field = variant.parameters[index]
         let value = temp(e, "aget(" + subject + "," + literalString(e, field.name) + ")")
         temp(e, writeBinding(e, local, b, value, 1)); index += 1
       }
@@ -1909,7 +1953,17 @@ fn makeFunction(unit, node) {
   return id
 }
 fn checkTypes() {
-  if not typeCheckEnabled { return }
+  let strict = typeCheckEnabled; let inferLibraryCalls = false
+  if not strict {
+    for unit in units {
+      if unit.filename.startsWith(standardDirectory + "/") { continue }
+      for item in unit.ast.statements {
+        if item.kind == "import" and item.bridge == "std" and has(["list", "money", "result"], item.specifier) { inferLibraryCalls = true }
+      }
+    }
+    if not inferLibraryCalls { return }
+  }
+  typeCheckEnabled = true
   semanticChecking = true
   for unit in units {
     let analysis = tooling.inspect(unit.ast, fn(node) { if nativeGlobal(node) { return null }; return binding(node) }, fn(_node) { return null }, undefined, true)
@@ -1921,7 +1975,7 @@ fn checkTypes() {
   }
   for unit in units {
     if unit.filename.startsWith(standardDirectory + "/") { continue }
-    checker.check(unit.ast, {lookup: binding, global: nativeGlobal, declared: bindingType, infer: inferred, fresh: freshValue, key: computedRecordKey, decimalName: unit.decimalName ?? "decimal", member: memberType, signature: functionType, outcomes: completions, fail: fail})
+    checker.check(unit.ast, {strict: strict, lookup: binding, global: nativeGlobal, declared: bindingType, infer: inferred, fresh: freshValue, key: computedRecordKey, decimalName: unit.decimalName ?? "decimal", member: memberType, signature: functionType, mapSignature: mapSignature, outcomes: completions, fail: fail})
   }
   semanticChecking = false; typeCheckEnabled = false
 }
@@ -2096,6 +2150,7 @@ fn fieldsFor(value, member) {
   if types.kind(type) == "record" { return runtime.keys(type.fields) }
   if types.kind(type) == "enum" { return ["type", "tag"] }
   if types.kind(type) == "Decimal" { return ["toJSON"] }
+  if types.kind(type) == "map" { return runtime.keys(standard_types.mapMembers(type)) }
   if types.kind(type) == "array" { return ["length", "map", "filter", "flatMap", "find", "findLast", "findIndex", "findLastIndex", "forEach", "some", "every", "reduce", "reduceRight", "flat", "slice", "splice", "push", "pop", "shift", "unshift", "join", "sort", "reverse", "fill", "copyWithin", "toSorted", "toReversed", "toSpliced", "with", "concat", "includes", "indexOf", "lastIndexOf", "at", "entries", "keys", "values"] }
   if type == "string" { return ["length", "at", "charAt", "charCodeAt", "codePointAt", "includes", "indexOf", "lastIndexOf", "slice", "substring", "substr", "trim", "trimStart", "trimEnd", "split", "replace", "replaceAll", "startsWith", "endsWith", "toUpperCase", "toLowerCase", "match", "matchAll", "search", "padStart", "padEnd", "repeat", "isWellFormed", "toWellFormed"] }
   return []

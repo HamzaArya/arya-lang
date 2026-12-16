@@ -1,0 +1,110 @@
+use std "debug" as debug
+use std "json" as json
+use std "list" as list
+use std "money" as money
+use std "result" as result
+use std "validate" as validate
+
+type Amounts = Map<string, number>
+const initial: Amounts = new Map([["first", 10]])
+const amounts = new Map<string, number>(initial.entries()).set("second", 20)
+const copied = new Map<string, number>(amounts)
+const missing: number | undefined = copied.get("missing")
+debug.assert(missing == undefined)
+debug.assert(copied.size == 2 and copied.has("second"))
+let total = 0
+copied.forEach(fn(value, key, source) {
+  const found: number = source.get(key) ?? 0
+  total += value + found
+})
+for entry in copied {
+  const key: string = entry[0]
+  const value: number = entry[1]
+  debug.assert(copied.get(key) == value)
+}
+debug.assert(total == 60 and copied.keys().join(",") == "first,second")
+debug.assert(copied.delete("first") and copied.values().join(",") == "20")
+copied.clear()
+debug.assert(copied.size == 0 and amounts.size == 2)
+
+fn lookup<T>(values: Map<string, T>, key: string): T | undefined => values.get(key)
+debug.assert(lookup(amounts, "second") == 20)
+const dynamic = new Map()
+dynamic.set("label", "text").set(1, false)
+debug.assert(dynamic.get("label") == "text" and dynamic.get(1) == false)
+
+const rows = [{amount: 10}, {amount: 20}]
+const mapped: number[] = rows |> list.map(fn(row, index) => row.amount + index)
+const labels: string[] = rows.map(fn(row, index, source) => str(row.amount + index + source.length))
+const reduced: number = list.reduce(rows, fn(sum, row) => sum + row.amount, 0)
+debug.assert(mapped.join(",") == "10,21" and labels.join(",") == "12,23" and reduced == 30)
+fn normalize(source: number[] | string[]): string[] => source.map(fn(value) => str(value))
+debug.assert(normalize(["one"]).join(",") == "one" and normalize([2]).join(",") == "2")
+
+fn quantity(input: string): result.Result<number, string> {
+  if input == "two" { return result.Result.ok(2) }
+  return result.Result.error("Invalid quantity")
+}
+fn cost(value: number): result.Result<number, number> {
+  if value > 0 { return result.Result.ok(value * 3) }
+  return result.Result.error(value)
+}
+const composed: result.Result<number, string | number> = result.andThen(quantity("two"), cost)
+const success = match composed {
+  result.Result.ok(value) => value
+  result.Result.error(reason) => 0
+}
+debug.assert(success == 6)
+let called = false
+const badQuantity = result.andThen(quantity("bad"), fn(value): result.Result<number, number> {
+  called = true
+  return cost(value)
+})
+const preserved = match badQuantity {
+  result.Result.ok(value) => false
+  result.Result.error(reason) => reason == "Invalid quantity"
+}
+debug.assert(preserved and not called)
+const errorLength = result.mapError(quantity("bad"), fn(reason) => reason.length)
+debug.assert(match errorLength { result.Result.ok(value) => false; result.Result.error(length) => length == 16 })
+const doubled = result.map(result.Result.ok({amount: 2}), fn(row) => row.amount * 2)
+debug.assert(match doubled { result.Result.ok(value) => value == 4; result.Result.error(reason) => false })
+const downstream = result.andThen(result.Result.ok(0), cost)
+debug.assert(match downstream { result.Result.ok(value) => false; result.Result.error(reason) => reason == 0 })
+
+type Currency = "USD" | "EUR"
+const currencySchema: validate.Schema<Currency> = ["USD", "EUR"] |> validate.enum()
+const usd = money.create("0.10", {currency: "USD", scale: 2, rounding: "half-even"})
+const tag: "USD" = usd.currency
+const sum: money.Money<"USD"> = money.add(usd, money.fromMinorUnits("20", {currency: tag, scale: 2, rounding: "half-even"}))
+const rescaled: money.Money<"USD"> = money.rescale(sum, 3, "half-even")
+const converted: money.Money<"EUR"> = money.convert(sum, "EUR", "2", 2, "half-even")
+debug.assert(money.format(sum) == "0.30" and money.format(rescaled) == "0.300" and money.format(converted) == "0.60")
+
+fn fromInput(input: unknown): result.Result<money.Money<Currency>, validate.ValidationIssue[]> {
+  return result.map(validate.tryParse(currencySchema, input), fn(currency) => money.create("1.50", {currency: currency, scale: 2, rounding: "half-even"}))
+}
+const parsed = fromInput(json.parse('"USD"'))
+const parsedAmount = match parsed {
+  result.Result.ok(value) => money.format(value)
+  result.Result.error(issues) => "invalid"
+}
+debug.assert(parsedAmount == "1.50")
+const invalid = fromInput(json.parse('"GBP"'))
+debug.assert(match invalid { result.Result.ok(value) => false; result.Result.error(issues) => len(issues) == 1 })
+
+fn runtimeMismatch(amount: money.Money<Currency>): boolean {
+  try { money.add(amount, converted) } catch failure { return failure.code == "ARYA_MONEY_CURRENCY" }
+  return false
+}
+debug.assert(runtimeMismatch(usd))
+fn domestic(currency: Currency): string {
+  if currency == "USD" {
+    const amount: money.Money<"USD"> = money.create("2", {currency: currency, scale: 2, rounding: "half-even"})
+    return money.format(money.add(amount, usd))
+  }
+  const remaining: "EUR" = currency
+  return remaining
+}
+debug.assert(domestic("USD") == "2.10" and domestic("EUR") == "EUR")
+print("typed collections, Results and currencies passed")

@@ -3,12 +3,13 @@ use std "csv" as csv
 use std "io" as io
 use std "result" as result
 use std "runtime" as runtime
+use std "validate" as validate
 use arya "dep:report" as report
 
 type Transaction = {id: string, firstRecord: number, entries: report.Posting[]}
 
 const policy = {currency: "USD", scale: 2}
-const byId = new Map()
+const byId = new Map<string, Transaction>()
 const transactions: Transaction[] = []
 const postings: report.Posting[] = []
 let record = 0
@@ -24,39 +25,36 @@ fn consume(rows: string[][]) {
     }
     if len(fields) != 5 { throw Error("Record " + str(record) + " must have five fields.") }
     if len(postings) >= 100000 { throw Error("Journal exceeds 100000 postings.") }
-    match report.parse(fields) {
-      result.Result.ok(row) => add(row)
+    match report.parsePosting(fields) {
+      result.Result.ok(entry) => add(entry)
       result.Result.error(issues) => invalid(issues)
     }
   }
 }
 
-fn invalid(issues) {
+fn invalid(issues: validate.ValidationIssue[]) {
   const errors = issues.map(fn(issue) => issue.path.join(".") + ": " + issue.message)
   throw Error("Record " + str(record) + " — " + errors.join("; "))
 }
 
-fn add(row: report.Row) {
-  if not report.validAmount(row.debit) { throw Error("Record " + str(record) + " has an invalid debit amount.") }
-  if not report.validAmount(row.credit) { throw Error("Record " + str(record) + " has an invalid credit amount.") }
-  let transaction: Transaction | undefined = byId.get(row.transaction)
+fn add(entry: report.Entry) {
+  let transaction = byId.get(entry.transaction)
   if transaction == undefined {
     const entries: report.Posting[] = []
-    const created: Transaction = {id: row.transaction, firstRecord: record, entries: entries}
-    byId.set(row.transaction, created)
+    const created: Transaction = {id: entry.transaction, firstRecord: record, entries: entries}
+    byId.set(entry.transaction, created)
     transactions.push(created)
     transaction = created
   }
-  const posting = {account: row.account, debit: row.debit, credit: row.credit}
-  transaction.entries.push(posting)
-  postings.push(posting)
+  transaction.entries.push(entry.posting)
+  postings.push(entry.posting)
 }
 
 await csv.each(fn() { return io.readChunk(65532) }, consume,
   {decoder: {maxColumns: 5, maxFieldUnits: 1024}})
 if len(postings) == 0 { throw Error("A journal needs a header and posting records.") }
 
-const journal = transactions.map(fn(transaction: Transaction) => {id: transaction.id, entries: transaction.entries})
+const journal = transactions.map(fn(transaction) => {id: transaction.id, entries: transaction.entries})
 try {
   accounting.prepareJournal(journal, policy)
 } catch failure {

@@ -224,7 +224,7 @@
     },
     "result": {
       "implementation": "native",
-      "members": ["Result"]
+      "members": ["Result", "map", "mapError", "andThen"]
     },
     "validate": {
       "implementation": "native",

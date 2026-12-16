@@ -28,7 +28,7 @@ These modules ship with the SDK; they are not npm installations. Python, MySQL a
 | `web` | `serve`, `route`, `response`, `error`, `health`, `shutdown` |
 | `mysql` | `connect` |
 | `env` | `get`, `require`, `int`, `bool` |
-| `result` | `Result` |
+| `result` | `Result`, `map`, `mapError`, `andThen` |
 | `validate` | `string`, `number`, `integer`, `boolean`, `enum`, `optional`, `nullable`, `array`, `object`, `check`, `parse`, `tryParse` |
 | `log` | `create` |
 | `python` | `client`, `call`, `map`, `bind`, `info`, `close`, `stats` |
@@ -96,3 +96,5 @@ print(match checked {
 ```
 
 Import `std "result"` to use the same enum for your own operations. Construct a success with `result.Result.ok(value)` or a failure with `result.Result.error(reason)`.
+
+`result.map(input, transform)` transforms a success and carries any failure through. `result.mapError(input, transform)` transforms a failure and carries any success through. `result.andThen(input, next)` calls the next Result-producing operation on success. The result carries the union of the two possible failure types. Each helper calls its callback only for the applicable variant and infers the callback parameter from that variant. The [journal importer](exact-money-tutorial.md#follow-an-import) composes row validation, amount validation and posting construction.

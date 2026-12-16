@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Check `Map<K, V>` keys and values, including `V | undefined` lookups. Infer callback parameters for standard list operations and native array transforms.
+- Add `result.map`, `result.mapError`, and `result.andThen` to compose typed validation and application results.
+- Add string-literal types and `money.Money<Currency>` to check mixed-currency arithmetic. Infer literal string choices from `validate.enum`.
+
 ## 2.1.0
 
 - Check opaque parsed decimals across arithmetic and money APIs. Report literal operand errors at their source and suggest parsing exact text.

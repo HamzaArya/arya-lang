@@ -41,7 +41,8 @@ equal(money.format(money.convert(original, "AFN", "70.25", 2, "half-up")), "7025
 error("ARYA_MONEY_CURRENCY", fn() { money.add(original, money.create("1", usd)) })
 error("ARYA_MONEY_SCALE", fn() { money.add(original, money.rescale(original, 3, "half-up")) })
 error("ARYA_DECIMAL_PRECISION", fn() { money.toNumber(money.create("9007199254740993", exact)) })
-try { original.amount = b; debug.assert(false) } catch failure { equal(failure.name, "TypeError") }
+const dynamicMoney: any = original
+try { dynamicMoney.amount = b; debug.assert(false) } catch failure { equal(failure.name, "TypeError") }
 let inputLine = {lineSubtotal: "100.005", taxAmount: "2.005"}
 let lines = [inputLine, {lineSubtotal: "1.005", taxAmount: "0.005"}]
 let invoice = finance.prepareInvoices(lines, "0.005", "1.25", exact)

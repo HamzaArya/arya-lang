@@ -9,9 +9,44 @@ fn inputRecord(fields) { let value = record(fields, true); value.readonly = true
 fn array(value) { return types.array(value) }
 fn promise(value) { return types.promise(value) }
 fn either(values) { return types.union(values) }
+fn mapParameters() { return [types.typeParameter("K", "global:Map:K"), types.typeParameter("V", "global:Map:V")] }
+export fn mapType() {
+  let parameters = mapParameters()
+  return types.generic("Map", parameters, types.map(parameters[0], parameters[1]))
+}
+export fn mapConstructor() {
+  let parameters = mapParameters(); let value = types.map(parameters[0], parameters[1])
+  let entries = array(types.pair(value.key, value.value))
+  let signature = fnType([either([entries, value, "null", "undefined"])], value, 0)
+  signature.genericParameters = parameters
+  return signature
+}
+export fn mapMembers(value) {
+  let key = value.key; let item = value.value
+  return {size: "number", get: fnType([key], either([item, "undefined"])), set: fnType([key, item], value),
+    has: fnType([key], "boolean"), delete: fnType([key], "boolean"), clear: fnType([], "void"),
+    keys: fnType([], array(key)), values: fnType([], array(item)), entries: fnType([], array(types.pair(key, item))),
+    forEach: fnType([fnType([item, key, value], "any")], "void")}
+}
+fn currencyParameter(name) {
+  let parameter = types.typeParameter(name, "std:money:" + name, "string")
+  parameter.fallback = "string"
+  return parameter
+}
+fn moneyRecord(currency) {
+  let value = record({amount: "Decimal", currency: currency, scale: "number", rounding: "string", toJSON: fnType([], "any")})
+  value.readonly = true; value.frozen = true
+  return value
+}
+fn moneyFunction(parameters, result, currency, builtin) {
+  let signature = fnType(parameters, result, undefined, builtin)
+  signature.genericParameters = [currency]
+  return signature
+}
 fn queries() { return record({rows: fnType(["string", array("any")], promise(array("unknown")), 1), one: fnType(["string", array("any")], promise("unknown"), 1), scalar: fnType(["string", array("any")], promise("unknown"), 1), execute: fnType(["string", array("any")], promise("unknown"), 1)}) }
 export fn namedType(module, name) {
   if module == "decimal" and name == "Decimal" { return "Decimal" }
+  if module == "money" and name == "Money" { let currency = currencyParameter("C"); return types.generic("Money", [currency], moneyRecord(currency)) }
   if (module == "validate" or module == "_validate") and name == "Schema" {
     let parameter = types.typeParameter("T", "std:validate:Schema:T")
     return types.generic("Schema", [parameter], {kind: "schema", value: parameter})
@@ -74,9 +109,16 @@ export fn moduleType(name) {
   }
   if name == "io" { let print = fnType([], "void", 0); print.rest = list; return record({print: print, write: fnType(["any"], "void"), readLine: fnType([], either(["string", "null"])), readChunk: fnType(["number"], either(["string", "null"]))}) }
   if name == "money" {
-    let options = record({currency: "string", scale: "number", rounding: "string"})
-    let value = record({amount: "Decimal", currency: "string", scale: "number", rounding: "string", toJSON: fnType([], "any")})
-    return record({create: fnType(["string", options], value), add: fnType([value, value], value), subtract: fnType([value, value], value), compare: fnType([value, value], "number"), format: fnType([value], "string"), toNumber: fnType([value], "number"), rescale: fnType([value, "number", "string"], value), convert: fnType([value, "string", "string", "number", "string"], value), toMinorUnits: fnType([value], "string"), fromMinorUnits: fnType(["string", options], value)})
+    let currency = currencyParameter("C"); let value = moneyRecord(currency); let dynamic = moneyRecord("string")
+    let options = record({currency: currency, scale: "number", rounding: "string"}); options.readonly = true
+    let create = moneyFunction(["string", options], value, currency)
+    return record({create: create, fromMinorUnits: create,
+      add: moneyFunction([value, dynamic], value, currency, "money.pair"),
+      subtract: moneyFunction([value, dynamic], value, currency, "money.pair"),
+      compare: moneyFunction([value, dynamic], "number", currency, "money.pair"),
+      format: fnType([dynamic], "string"), toNumber: fnType([dynamic], "number"), toMinorUnits: fnType([dynamic], "string"),
+      rescale: moneyFunction([value, "number", "string"], value, currency),
+      convert: moneyFunction([dynamic, currency, "string", "number", "string"], value, currency)})
   }
   if name == "csv" {
     let options = record({delimiter: "string", maxFieldUnits: "number", maxRecordUnits: "number", maxColumns: "number"}, true)
