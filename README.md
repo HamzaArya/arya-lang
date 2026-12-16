@@ -27,7 +27,7 @@ arya build invoice.arya -o ./invoice --release
 
 ## Get Arya
 
-Arya **2.2.0** adds checked maps, inferred collection callbacks, Result composition, and currency types for exact money. See the [release notes](docs/releases/2.2.0.md) for changes and package availability.
+Arya **2.2.0 stable** adds checked maps, inferred collection callbacks, Result composition, and currency types for exact money. See the [release notes](docs/releases/2.2.0.md) for changes and package availability.
 
 [Download Arya](https://hamzaarya.com/downloads/arya/) for SDK installers, VSIX packages, and native applications. [GitHub Releases](https://github.com/HamzaArya/arya-lang/releases) lists each published SDK and its checksums.
 

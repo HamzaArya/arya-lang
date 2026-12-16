@@ -1,6 +1,6 @@
 # Native standard library
 
-Import a module with `use std "name" as alias`. The Arya 2.1.0 SDK has **29 public modules**, including `result` and `validate.tryParse`. The catalog below matches [the native manifest](../native/manifest.json). Returned client/server/schema objects provide additional methods described by their APIs; this table lists module entry points.
+Import a module with `use std "name" as alias`. The Arya 2.2.0 SDK has **29 public modules**, including `result` and `validate.tryParse`. The catalog below matches [the native manifest](../native/manifest.json). Returned client/server/schema objects provide additional methods described by their APIs; this table lists module entry points.
 
 | Task | Modules to start with |
 | --- | --- |

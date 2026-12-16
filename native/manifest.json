@@ -1,14 +1,14 @@
 {
   "name": "arya-native",
   "version": "2.2.0",
-  "status": "release-candidate",
+  "status": "stable",
   "compiler": "Self-hosted Arya frontend, C11 ahead-of-time backend, native managed value runtime",
   "requiresNodeForCompiler": false,
   "requiresNodeForPrograms": false,
   "requiresPythonForBuildOrCorePrograms": false,
   "legacyStandardModulesWithNativeImplementations": 18,
   "publicNativeModules": 29,
-  "qualifiedPlatforms": [],
+  "qualifiedPlatforms": ["darwin-arm64", "linux-x64", "windows-cygwin-x64"],
   "build": {
     "core": "POSIX shell, make, C11 compiler",
     "fullSourceSDK": "core tools plus C++20 for Ada URL and Perl for OpenSSL configuration",

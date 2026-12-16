@@ -1,6 +1,6 @@
 # Native Arya engineering status
 
-The native compiler and runtime shipped as a stable SDK in 2.0.0. Arya 2.1.0 builds on that release; its [release notes](../releases/2.1.0.md) describe the new features and qualification. Use the [native profile](../native-profile.md) for supported behavior and [installation guide](../installing.md) for platform instructions.
+The native compiler and runtime shipped as a stable SDK in 2.0.0. Arya 2.2.0 builds on that release; its [release notes](../releases/2.2.0.md) describe the new features and qualification. Use the [native profile](../native-profile.md) for supported behavior and [installation guide](../installing.md) for platform instructions.
 
 ## Implemented work
 

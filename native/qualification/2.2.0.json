@@ -1,5 +1,56 @@
 {
   "version": "2.2.0",
-  "status": "pending",
-  "qualifiedPlatforms": []
+  "status": "qualified",
+  "nativeSourceCommit": "d2f78081ff9a6aac53ae0d458b746867aab5ac7e",
+  "qualifiedPlatforms": [
+    "darwin-arm64",
+    "linux-x64",
+    "windows-cygwin-x64"
+  ],
+  "platformRun": "https://github.com/HamzaArya/arya-lang/actions/runs/49814979392",
+  "independentRun": "https://github.com/HamzaArya/arya-lang/actions/runs/49814979432",
+  "applicationRun": "https://github.com/HamzaArya/arya-lang/actions/runs/49815222927",
+  "platforms": {
+    "darwin-arm64": {
+      "job": "https://github.com/HamzaArya/arya-lang/actions/runs/49814979392/job/153481728296",
+      "artifactID": 17010346055,
+      "testedArchive": {
+        "bytes": 8848675,
+        "sha256": "49df6281ecf58c2140614823fedb92d610508b9daf428a6bdf5ad9c280f28316"
+      },
+      "compilerSha256": "92d7be725ea8c0b6d70d82c72ca3613f9896e714dab3784959054a4d1027a0d2",
+      "sdkFilesVerified": 649,
+      "installerSha256": "1ae1e0fa3f093e9216ce4f4c24cfc43705186fabf3910957938365fd1f94e2df",
+      "matchedBuildInputs": 263,
+      "sourceInventorySHA256": "a32ee1e540f067e2f2ae5d68d0378ae250bbbafba9a85605728bd571f9d99908"
+    },
+    "linux-x64": {
+      "job": "https://github.com/HamzaArya/arya-lang/actions/runs/49814979392/job/153481728293",
+      "artifactID": 17008668902,
+      "testedArchive": {
+        "bytes": 9628974,
+        "sha256": "0503e3000a6057b7e9fc846a56f7d3d6452d57147b8824a95b05b6e662708928"
+      },
+      "compilerSha256": "477878d759ea9bdde0e28ed9b089834ba87a05668fe722ad68873aead3e851b3",
+      "sdkFilesVerified": 647,
+      "installerSha256": "1ae1e0fa3f093e9216ce4f4c24cfc43705186fabf3910957938365fd1f94e2df",
+      "matchedBuildInputs": 263,
+      "sourceInventorySHA256": "a32ee1e540f067e2f2ae5d68d0378ae250bbbafba9a85605728bd571f9d99908"
+    },
+    "windows-cygwin-x64": {
+      "job": "https://github.com/HamzaArya/arya-lang/actions/runs/49814979392/job/153481727884",
+      "artifactID": 17013803210,
+      "testedArchive": {
+        "bytes": 9376761,
+        "sha256": "5b05f115dd54bd65890a75bde0fe2d9e09ad8ab4e84ea459957574b3aa35bb62"
+      },
+      "compilerSha256": "75250e52e50e10c8937a491d3a5c64b95e28b45304059b876acb68ab5fc94a20",
+      "sdkFilesVerified": 648,
+      "installerSha256": "1ae1e0fa3f093e9216ce4f4c24cfc43705186fabf3910957938365fd1f94e2df",
+      "matchedBuildInputs": 263,
+      "sourceInventorySHA256": "a32ee1e540f067e2f2ae5d68d0378ae250bbbafba9a85605728bd571f9d99908"
+    }
+  },
+  "editorArtifact": 17008359609,
+  "applicationArtifact": 17009962403
 }
