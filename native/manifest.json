@@ -1,14 +1,14 @@
 {
   "name": "arya-native",
-  "version": "2.1.0",
-  "status": "stable",
+  "version": "2.2.0",
+  "status": "release-candidate",
   "compiler": "Self-hosted Arya frontend, C11 ahead-of-time backend, native managed value runtime",
   "requiresNodeForCompiler": false,
   "requiresNodeForPrograms": false,
   "requiresPythonForBuildOrCorePrograms": false,
   "legacyStandardModulesWithNativeImplementations": 18,
   "publicNativeModules": 29,
-  "qualifiedPlatforms": ["darwin-arm64", "linux-x64", "windows-cygwin-x64"],
+  "qualifiedPlatforms": [],
   "build": {
     "core": "POSIX shell, make, C11 compiler",
     "fullSourceSDK": "core tools plus C++20 for Ada URL and Perl for OpenSSL configuration",
@@ -635,9 +635,9 @@
     "documentation": "docs/native-data-performance.md",
     "contracts": "docs/native-finance-data.md"
   },
-  "qualification": "qualification/2.1.0.json",
+  "qualification": "qualification/2.2.0.json",
   "distribution": "Standalone SDK contains native tooling and no .js/.cjs/.mjs/.vsix tool files. Optional browser UI/desktop content and Python interoperability retain explicit external host requirements.",
-  "previousQualification": "qualification/2.0.0.json",
+  "previousQualification": "qualification/2.1.0.json",
   "syntaxUpdate": {
     "since": "2.0.0-alpha.3",
     "recordShorthand": "{name} reads the existing binding",

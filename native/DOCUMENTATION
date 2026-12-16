@@ -101,3 +101,4 @@ file|native-desktop-projects/reports/release-2.0.0-bundles.json|native-desktop-p
 file|native/examples/exact-money/lib/arya.json|examples/exact-money/lib/arya.json
 file|native/examples/exact-money/trial-balance.expected.json|examples/exact-money/trial-balance.expected.json
 file|docs/releases/2.1.0.md|docs/releases/2.1.0.md
+file|docs/releases/2.2.0.md|docs/releases/2.2.0.md

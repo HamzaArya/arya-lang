@@ -5,12 +5,16 @@ compiler=${ARYA_NATIVE_BIN:-$root/.build/independent/arya}
 work=$(mktemp -d "$root/.build/typed-language.XXXXXX")
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 
-for mode in optimized reference sanitized; do
+. "$root/native/tests/sanitizer-options.sh"
+. "$root/native/tests/runtime-path.sh"
+arya_test_prepare_runtime_path
+for mode in optimized reference "$arya_test_second_mode"; do
   set -- --release
   if test "$mode" = reference; then set -- --release --no-data-opt --no-call-opt; fi
+  if test "$mode" = debug; then set -- --debug; fi
   if test "$mode" = sanitized; then set -- --debug --sanitize; fi
   "$compiler" build "$root/native/tests/fixtures/typed-language.arya" -o "$work/$mode" "$@" > "$work/log" 2>&1 || { cat "$work/log" >&2; exit 1; }
-  env -i PATH=/nonexistent ARYA_GC_STRESS=1 ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 "$work/$mode"
+  env -i PATH="$arya_test_runtime_path" ARYA_GC_STRESS=1 ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 "$work/$mode"
 done
 
 reject() {

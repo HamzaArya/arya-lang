@@ -16,7 +16,7 @@ use arya "./build-cache.arya" as build_cache
 use arya "./checker.arya" as checker
 use arya "./editor.arya" as editor
 
-const VERSION = "2.1.0"
+const VERSION = "2.2.0"
 let scopeCounter = 0
 let functionCounter = 0
 let definitions = []

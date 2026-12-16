@@ -1,6 +1,6 @@
 # Import a journal and produce a trial balance
 
-Build Arya from this checkout to turn a CSV journal into an exact trial balance.
+Use Arya 2.2.0 to turn a CSV journal into an exact trial balance.
 The example uses a local package for row and amount validation, checks each
 transaction for balanced postings, and prints the report as JSON.
 

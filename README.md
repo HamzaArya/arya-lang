@@ -27,11 +27,11 @@ arya build invoice.arya -o ./invoice --release
 
 ## Get Arya
 
-Arya **2.1.0 stable** adds named types, exhaustive matching, generics, typed validation, and reproducible project dependencies. See the [release notes](docs/releases/2.1.0.md) for changes and package availability.
+Arya **2.2.0** adds checked maps, inferred collection callbacks, Result composition, and currency types for exact money. See the [release notes](docs/releases/2.2.0.md) for changes and package availability.
 
 [Download Arya](https://hamzaarya.com/downloads/arya/) for SDK installers, VSIX packages, and native applications. [GitHub Releases](https://github.com/HamzaArya/arya-lang/releases) lists each published SDK and its checksums.
 
-Try the [CSV journal importer](docs/exact-money-tutorial.md) with Arya 2.1.0 to see locked dependencies, typed validation, and exact accounting in one project.
+Try the [CSV journal importer](docs/exact-money-tutorial.md) with Arya 2.2.0 to see locked dependencies, typed validation, and exact accounting in one project.
 
 ## Start a project
 
@@ -85,9 +85,8 @@ Use binary64 `number` for ordinary arithmetic and explicit decimal strings/value
 The repository includes [six native desktop applications](native-desktop-projects/README.md)
 and [six native calculators](native-calculators/README.md), organized by the six
 developer tracks. Their AppKit interfaces and compiled Arya engines run without
-a browser, Node or Python. The supplied bundles target Apple Silicon macOS 26+;
-[application qualification](docs/verification/2.0.0/generation-2/application-release.md) records
-their final archive hashes, tests and signing limits.
+a browser, Node or Python. The supplied bundles target Apple silicon macOS 26+.
+The [release notes](docs/releases/2.2.0.md) identify the matching application builds.
 
 The earlier [18 CLI, browser GUI and service projects](developer-projects/README.md)
 remain available with their individual work reports. The

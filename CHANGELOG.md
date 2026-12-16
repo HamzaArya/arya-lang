@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.2.0
 
 - Check `Map<K, V>` keys and values, including `V | undefined` lookups. Infer callback parameters for standard list operations and native array transforms.
 - Add `result.map`, `result.mapError`, and `result.andThen` to compose typed validation and application results.
